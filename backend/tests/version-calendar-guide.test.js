@@ -8,19 +8,27 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-test('la versión 2.41 conserva la novedad destacada de citas en Calendario', () => {
+test('la versión 2.42 destaca los reportes generales y personales', () => {
   const meta = JSON.parse(read('backend', 'version.json'));
-  assert.equal(meta.version, '2.41');
+  assert.equal(meta.version, '2.42');
   assert.ok(meta.spotlight, 'debe existir una novedad destacada');
-  assert.equal(meta.spotlight.type, 'calendar-citas');
-  assert.match(meta.spotlight.title, /TUS CITAS AHORA DESDE CALENDARIO/);
-  assert.match(meta.spotlight.cta, /IR AHÍ/);
+  assert.equal(meta.spotlight.type, 'reports-tabs');
+  assert.match(meta.spotlight.title, /REPORTES GENERALES Y REPORTE PERSONAL/);
+  assert.match(meta.spotlight.cta, /IR A REPORTES/);
+  assert.equal(meta.spotlight.href, 'reports.html');
   assert.equal(meta.spotlight.steps.length, 3);
-  assert.match(meta.spotlight.steps[0].text, /agendar tu cita/);
-  assert.match(meta.spotlight.steps[0].href, /new=appointment/);
-  assert.match(meta.spotlight.steps[1].text, /calendario y ver los detalles/);
-  assert.match(meta.spotlight.steps[2].text, /Semanal y ve pintado de color/);
-  assert.ok(meta.notes.some((n) => /citas ahora desde Calendario/i.test(n)));
+  assert.match(meta.spotlight.steps[0].text, /abrir Reportes/);
+  assert.match(meta.spotlight.steps[1].text, /Todo el equipo/);
+  assert.match(meta.spotlight.steps[2].text, /REPORTE PERSONAL/);
+  assert.ok(meta.notes.some((n) => /negocios activos, tickets por cobrar/i.test(n)));
+  assert.ok(meta.notes.some((n) => /citas siguen desde Calendario/i.test(n)));
+});
+
+test('la mini guía también funciona para la novedad de Reportes', () => {
+  const appVersion = read('frontend', 'js', 'appVersion.js');
+  assert.match(appVersion, /\['calendar-citas', 'reports-tabs'\]/);
+  assert.match(appVersion, /spotlight\.href \|\| 'reports\.html'/);
+  assert.match(appVersion, /isCalendar \? '&#128197;' : '&#128202;'/);
 });
 
 test('el backend reenvía la novedad destacada al frontend', () => {
@@ -37,7 +45,8 @@ test('el modal de novedades muestra la mini guía animada con botón "Ir ahí"',
   assert.match(appVersion, /buildSpotlightMarkup\(spotlight, versionText\)/);
   assert.match(appVersion, /setupSpotlightGuide\(overlay, spotlight, close\)/);
   assert.match(appVersion, /data-goto-calendar/);
-  assert.match(appVersion, /window\.location\.href = 'calendar\.html'/);
+  assert.match(appVersion, /window\.location\.href = spotlight\.type === 'calendar-citas'/);
+  assert.match(appVersion, /\? 'calendar\.html'/);
   assert.match(appVersion, /Continuar →/);
   assert.match(appVersion, /Entendido ✓/);
   assert.match(appVersion, /cal-guide-link/);

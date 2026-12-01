@@ -1,27 +1,28 @@
 {
-  "version": "2.41",
+  "version": "2.42",
   "channel": "estable",
-  "title": "Actualización 2.41",
+  "title": "Actualización 2.42",
   "date": "2026-11-30",
   "notes": [
-    "Nueva encuesta obligatoria de satisfacción de FV DIGITAL HMO: respondela una vez y queda ligada a tu usuario.",
-    "Soporte técnico ya puede ver todas las respuestas de la encuesta, filtrarlas y revisar estadísticas en el panel.",
-    "Los logos de INMOBLES y FV DIGITAL ahora se muestran juntos en el inicio de sesión.",
-    "El aviso de nueva actualización cambió: entra a la app para actualizarla cuando te llegue la notificación.",
-    "Se mantienen las mejoras de notificaciones, tickets, Escrituración y el filtro Disponible del inventario.",
-    "Tus citas ahora desde Calendario, con sus colores y puntitos de actividad.",
-    "Diseño responsivo en la encuesta y en el panel de soporte para celular, tablet, PC y PWA."
+    "Administración y gerencia ahora son los ojos de la app: Reportes generales muestran negocios activos, tickets por cobrar, cobrados, gastos y la comparativa de todo el equipo.",
+    "Dentro de Reportes ya puedes alternar entre REPORTES GENERALES y REPORTE PERSONAL; los jefes ven su propia cartera con userId=me sin salir de la pantalla.",
+    "La cartera vigente (negocios activos y saldo por cobrar) ya no se corta por las fechas Desde/Hasta; el rango sigue aplicando a la actividad del periodo.",
+    "Los roles personalizados con permiso reports_gerencia o system_admin también consultan los reportes generales.",
+    "Se mantienen la encuesta obligatoria FV DIGITAL HMO, los logos, el aviso push, los tickets, Escrituración y el filtro Disponible del inventario.",
+    "Tus citas siguen desde Calendario, con sus colores y puntitos de actividad.",
+    "Diseño responsivo en Reportes para celular, tablet, PC y PWA."
   ],
   "spotlight": {
-    "type": "calendar-citas",
-    "badge": "NUEVO EN 2.41",
-    "title": "TUS CITAS AHORA DESDE CALENDARIO",
-    "lead": "¡Ya tienes la última versión! Agenda y revisa todo en un solo lugar. Sigue esta mini guía:",
-    "cta": "IR AHÍ",
+    "type": "reports-tabs",
+    "badge": "NUEVO EN 2.42",
+    "title": "REPORTES GENERALES Y REPORTE PERSONAL",
+    "lead": "Administración y gerencia ya ven toda la operación. Sigue esta mini guía:",
+    "cta": "IR A REPORTES",
+    "href": "reports.html",
     "steps": [
-      { "text": "Clic aquí para agendar tu cita", "href": "calendar.html?new=appointment" },
-      { "text": "Luego clic en el calendario y ver los detalles", "href": "calendar.html" },
-      { "text": "Luego clic aquí en Semanal y ve pintado de color lo que tienes", "href": "calendar.html" }
+      { "text": "Clic aquí para abrir Reportes", "href": "reports.html" },
+      { "text": "En REPORTES GENERALES elige Todo el equipo o un asesor", "href": "reports.html" },
+      { "text": "Cambia a REPORTE PERSONAL para ver solo tu cartera y tickets", "href": "reports.html" }
     ]
   }
 }

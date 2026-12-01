@@ -52,10 +52,39 @@ function ticketPeriodExpr(from, to) {
 
 const CLOSURE_OPERATIONS = ['venta', 'renta', 'compra_localizada'];
 
+// Saldo pendiente de cada ticket (nunca negativo). Se usa para la cartera
+// vigente de "por cobrar", que NO debe depender del rango Desde/Hasta.
+const TICKET_PENDING_EXPR = { $max: [{ $subtract: ['$generatedAmount', '$collectedAmount'] }, 0] };
+
+// El reporte general admite "me" para que administración y gerencia puedan
+// separar su REPORTE PERSONAL sin duplicar el endpoint ni la lógica.
+function resolveSelectedUserId(value, req) {
+  const raw = String(value || '').trim();
+  if (!raw || raw === 'all') return null;
+  if (raw === 'me' || raw === 'self') return String(req.user._id);
+  return raw;
+}
+
+// Un negocio pertenece al asesor si lo captó, lo atiende o es socio. Se usan
+// los alias históricos para no perder negocios antiguos.
+function businessOwnerMatch(userIds) {
+  return {
+    $or: [
+      { mainAdvisor: { $in: userIds } },
+      { partnerAdvisor: { $in: userIds } },
+      { asesor_captador_id: { $in: userIds } },
+      { asesor_cliente_id: { $in: userIds } },
+    ],
+  };
+}
+
 async function advisorIndicators(userId, { from, to, propertyType, operationType, businessStage }) {
   const period = buildPeriodFilter(from, to);
   const businessPeriod = buildPeriodFilter(from, to, 'createdAt');
   const finishedPeriod = buildPeriodFilter(from, to, 'finishedAt');
+  // Mismo criterio de propiedad que la cartera: un negocio cuenta para el
+  // asesor si lo captó, lo atiende o participa como socio.
+  const ownsBusiness = businessOwnerMatch([userId]);
 
   const [prospects, contacts, appointments, tasks, activeBusinesses, concludedBusinesses, cancelledBusinesses, expenses, goals] =
     await Promise.all([
@@ -63,9 +92,9 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
       Client.countDocuments({ ...period, asesorAsignado: userId, funnelStage: { $in: ['contacto', 'perfilado', 'cita', 'negociacion', 'promesa', 'cierre'] } }),
       Appointment.countDocuments({ ...period, user: userId }),
       Task.countDocuments({ assignedTo: userId }),
-      Business.countDocuments({ ...businessPeriod, mainAdvisor: userId, status: 'activo' }),
-      Business.countDocuments({ ...finishedPeriod, mainAdvisor: userId, status: 'concluido' }),
-      Business.countDocuments({ ...businessPeriod, mainAdvisor: userId, status: 'cancelado' }),
+      Business.countDocuments({ ...businessPeriod, ...ownsBusiness, status: 'activo' }),
+      Business.countDocuments({ ...finishedPeriod, ...ownsBusiness, status: 'concluido' }),
+      Business.countDocuments({ ...businessPeriod, ...ownsBusiness, status: 'cancelado' }),
       Expense.aggregate([
         { $match: { user: userId, ...period } },
         { $group: { _id: null, total: { $sum: '$amount' } } },
@@ -73,7 +102,7 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
       Goal.countDocuments({ user: userId, status: 'activa' }),
     ]);
 
-  const businessMatch = { mainAdvisor: userId, ...businessPeriod };
+  const businessMatch = { ...ownsBusiness, ...businessPeriod };
   if (businessStage) businessMatch.currentStage = businessStage;
 
   // La operación (venta/renta/compra localizada) vive en la propiedad, no en el
@@ -88,7 +117,7 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
     Business.countDocuments({ ...businessMatch, currentStage: { $in: [...NEGOTIATION_STAGES, ...PROMESA_STAGES] } }),
     Business.countDocuments({ ...businessMatch, currentStage: { $in: PROMESA_STAGES } }),
     Business.aggregate([
-      { $match: { mainAdvisor: userId, ...finishedPeriod, status: 'concluido' } },
+      { $match: { ...ownsBusiness, ...finishedPeriod, status: 'concluido' } },
       {
         $lookup: {
           from: 'properties',
@@ -216,16 +245,22 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
 async function buildManagementData(req) {
   const { from, to, userId, propertyType, operationType, businessStage } = req.query;
 
+  const selectedUserId = resolveSelectedUserId(userId, req);
+
   // Incluye a todo el equipo activo y también a quienes ya no lo estén pero
   // siguen teniendo tickets pendientes: si no, su saldo queda invisible.
+  // El asesor elegido (o "me") se incluye siempre, aunque esté inactivo, para
+  // que el REPORTE PERSONAL de jefes nunca quede vacío por error.
   const ticketUserIds = await Ticket.distinct('user');
-  const advisors = await User.find({
+  const advisorFilter = {
     $or: [{ status: 'activo' }, { _id: { $in: ticketUserIds } }],
-  })
+  };
+  if (selectedUserId) advisorFilter.$or.push({ _id: selectedUserId });
+  const advisors = await User.find(advisorFilter)
     .populate('role')
     .sort({ name: 1 });
 
-  const selected = userId && userId !== 'all' ? [userId] : null;
+  const selected = selectedUserId ? [selectedUserId] : null;
   // Antes se excluía a dirección, superadmin y roles personalizados, por lo que
   // sus tickets nunca aparecían en la relación. Ahora se incluye a todo el
   // equipo activo (o solo al asesor elegido en el filtro).
@@ -290,10 +325,19 @@ async function buildManagementData(req) {
   const ticketFilter = { user: { $in: targetIds }, ...ticketPeriodExpr(from, to) };
   const expenseFilter = { user: { $in: targetIds }, ...buildPeriodFilter(from, to) };
 
-  const [tickets, expenseList] = await Promise.all([
+  // Cartera vigente: los negocios activos y el saldo por cobrar NO se recortan
+  // con Desde/Hasta. El rango aplica a la actividad del periodo (cierres,
+  // citas, gastos, tickets generados/cobrados), no a lo que sigue abierto hoy.
+  const activeBusinessFilter = { status: 'activo', ...businessOwnerMatch(targetIds) };
+  const pendingTicketFilter = {
+    user: { $in: targetIds },
+    status: { $nin: ['cobrado', 'cancelado'] },
+  };
+
+  const [tickets, expenseList, businessList, activeBusinessAgg, pendingTicketList, pendingTicketAgg] = await Promise.all([
     Ticket.find(ticketFilter)
-      .populate('business', 'name valueOperation status')
-      .populate('user', 'name')
+      .populate('business', 'name valueOperation status currentStage')
+      .populate('user', 'name photo')
       .sort({ generatedAt: -1, createdAt: -1 })
       .limit(1000)
       .lean(),
@@ -303,13 +347,81 @@ async function buildManagementData(req) {
       .sort({ date: -1 })
       .limit(1000)
       .lean(),
+    Business.find(activeBusinessFilter)
+      .select([
+        'name', 'currentStage', 'status', 'operationType', 'valueOperation', 'ticketValue',
+        'processType', 'createdAt', 'closing.closingDate', 'mainAdvisor', 'partnerAdvisor',
+        'asesor_captador_id', 'asesor_cliente_id', 'captadorExternalName', 'partnerAdvisorName',
+        'buyerClient', 'buyerExternalName', 'cliente_id', 'sellerClient', 'property',
+      ].join(' '))
+      .populate('mainAdvisor', 'name photo')
+      .populate('partnerAdvisor', 'name photo')
+      .populate('asesor_captador_id', 'name photo')
+      .populate('asesor_cliente_id', 'name photo')
+      .populate('buyerClient', 'nombre name')
+      .populate('cliente_id', 'nombre name')
+      .populate('sellerClient', 'nombre name')
+      .populate('property', 'folio address zone city type operationType price status')
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .lean(),
+    Business.aggregate([
+      { $match: activeBusinessFilter },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          value: { $sum: '$valueOperation' },
+          ticketValue: { $sum: '$ticketValue' },
+        },
+      },
+    ]),
+    Ticket.find(pendingTicketFilter)
+      .populate('business', 'name valueOperation status currentStage')
+      .populate('user', 'name photo')
+      .sort({ generatedAt: -1, createdAt: -1 })
+      .limit(1000)
+      .lean(),
+    Ticket.aggregate([
+      { $match: pendingTicketFilter },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          amount: { $sum: TICKET_PENDING_EXPR },
+        },
+      },
+    ]),
   ]);
+
+  const activePortfolio = activeBusinessAgg[0] || {};
+  const pendingPortfolio = pendingTicketAgg[0] || {};
+  const portfolio = {
+    activeBusinesses: Number(activePortfolio.count) || 0,
+    activeBusinessesValue: Number(activePortfolio.value) || 0,
+    activeBusinessesTicketValue: Number(activePortfolio.ticketValue) || 0,
+    pendingTickets: Number(pendingPortfolio.count) || 0,
+    pendingTicketsAmount: Math.max(0, Number(pendingPortfolio.amount) || 0),
+  };
+  // Alias en totales para que cualquier vista (incluido el CSV futuro) pueda
+  // mostrar la cartera actual sin depender del rango de fechas.
+  totals.activeBusinessesCurrent = portfolio.activeBusinesses;
+  totals.activeBusinessesValue = portfolio.activeBusinessesValue;
+  totals.pendingTicketsCurrent = portfolio.pendingTickets;
 
   return {
     from: from || null,
     to: to || null,
+    filters: {
+      userId: selectedUserId || 'all',
+      from: from || null,
+      to: to || null,
+    },
     totals,
+    portfolio,
     byUser: rows,
+    businesses: businessList,
+    pendingTickets: pendingTicketList,
     tickets,
     expenses: expenseList,
   };

@@ -160,16 +160,18 @@ window.AppVersion = (() => {
   // Novedad destacada: reemplaza el resumen genérico por una mini guía
   // animada ("Tus citas ahora desde Calendario").
   function buildSpotlightMarkup(spotlight, versionText) {
+    const isCalendar = spotlight.type === 'calendar-citas';
     const badge = spotlight.badge || 'NOVEDAD DESTACADA';
-    const title = spotlight.title || 'TUS CITAS AHORA DESDE CALENDARIO';
+    const title = spotlight.title || (isCalendar ? 'TUS CITAS AHORA DESDE CALENDARIO' : 'NOVEDAD DESTACADA');
     const lead = spotlight.lead || '¡Ya tienes la última versión! Todo en un solo lugar.';
     const cta = spotlight.cta || 'IR AHÍ';
+    const icon = spotlight.icon || (isCalendar ? '&#128197;' : '&#128202;');
     return `
       <div class="whatsnew-particles" aria-hidden="true"></div>
       <div class="whatsnew-card cal-spotlight-card">
         <button class="whatsnew-close" type="button" aria-label="Cerrar novedades">&times;</button>
-        <div class="whatsnew-badge">&#128197;&nbsp; ${escapeHtml(badge)}</div>
-        <div class="whatsnew-icon" aria-hidden="true">&#128197;</div>
+        <div class="whatsnew-badge">${icon}&nbsp; ${escapeHtml(badge)}</div>
+        <div class="whatsnew-icon" aria-hidden="true">${icon}</div>
         <h2 class="whatsnew-title cal-spotlight-title" id="version-updated-title">${escapeHtml(title)}</h2>
         <p class="whatsnew-lead">${escapeHtml(lead)}</p>
         <button class="btn btn-primary whatsnew-btn cal-spotlight-cta" type="button" data-goto-calendar>${escapeHtml(cta)} &rarr;</button>
@@ -233,7 +235,11 @@ window.AppVersion = (() => {
       }
     });
     const goto = overlay.querySelector('[data-goto-calendar]');
-    if (goto) goto.addEventListener('click', () => { window.location.href = 'calendar.html'; });
+    if (goto) goto.addEventListener('click', () => {
+      window.location.href = spotlight.type === 'calendar-citas'
+        ? 'calendar.html'
+        : (spotlight.href || 'reports.html');
+    });
     paint();
   }
 
@@ -243,7 +249,7 @@ window.AppVersion = (() => {
     if (document.getElementById(UPDATE_MODAL_ID)) return;
     const info = latest || readCachedLatest() || {};
     const versionText = info.version ? `v${info.version}` : '';
-    const spotlight = info.spotlight && info.spotlight.type === 'calendar-citas'
+    const spotlight = info.spotlight && ['calendar-citas', 'reports-tabs'].includes(info.spotlight.type)
       ? info.spotlight
       : null;
     const notes = Array.isArray(info.notes) && info.notes.length

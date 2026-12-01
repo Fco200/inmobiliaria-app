@@ -7,7 +7,7 @@ const {
   Client, Appointment, Business, Expense, Ticket, User, Task, Goal,
 } = require('../models');
 const { isBoss, isCustomRole, hasPermission } = require('../utils/scope');
-const { buildTimeline, buildRanking, RECORD_TYPES } = require('../utils/report-analytics');
+const { buildTimeline, buildRanking, buildModuleRankings, RECORD_TYPES } = require('../utils/report-analytics');
 
 const RECORD_LIMIT = 5000;
 const BUSINESS_OWNER_FIELDS = 'name currentStage valueOperation createdAt finishedAt status mainAdvisor partnerAdvisor asesor_captador_id asesor_cliente_id captadorExternalName partnerAdvisorName';
@@ -530,6 +530,7 @@ async function buildManagementData(req) {
   const records = await collectRecords(targetIds, advisorNames, { from, to });
   const timeline = buildTimeline(records, from, to);
   const ranking = buildRanking(rows);
+  const moduleRankings = buildModuleRankings(records);
 
   const activePortfolio = activeBusinessAgg[0] || {};
   const pendingPortfolio = pendingTicketAgg[0] || {};
@@ -564,6 +565,7 @@ async function buildManagementData(req) {
     records,
     timeline,
     ranking,
+    moduleRankings,
   };
 }
 

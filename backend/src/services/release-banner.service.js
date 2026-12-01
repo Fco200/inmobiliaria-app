@@ -25,8 +25,9 @@ const CHECK_INTERVAL_MS = 60 * 1000; // revisar cada minuto
 // guardando un documento Config con key = 'releaseBanner'.
 const DEFAULT_CONFIG = {
   enabled: true,
-  // 1 de diciembre de 2026, 12:00 PM Hermosillo (UTC-7) -> 19:00 UTC.
-  releaseAt: '2026-12-01T19:00:00.000Z',
+  // Lanzamiento inmediato: la fecha ya está alcanzada, así que el aviso y el
+  // banner salen en cuanto se despliegue la versión.
+  releaseAt: '2026-12-01T00:00:00.000Z',
   timezone: 'America/Hermosillo',
   image: '/BANNERAPP-NUEVA.png',
   // El banner se ve quieto 5 s y luego se desvanece lentamente 3.5 s.
@@ -92,7 +93,7 @@ async function maybeNotify({ io, force } = {}) {
     const config = await getConfig();
     if (!config.enabled && !force) return { skipped: true, reason: 'desactivado' };
     if (!force && !releaseReached(config)) {
-      return { skipped: true, reason: 'Programado para el 1 de diciembre de 2026 a las 12:00 PM (Hermosillo)' };
+      return { skipped: true, reason: 'Aún no llega la fecha de lanzamiento', releaseAt: config.releaseAt };
     }
 
     const markKey = 'releaseBanner.notified';

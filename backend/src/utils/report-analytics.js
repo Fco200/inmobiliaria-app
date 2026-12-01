@@ -98,8 +98,51 @@ function buildRanking(byUser, limit = 5) {
     .map((r, index) => ({ position: index + 1, ...r }));
 }
 
+// Módulos del reporte. Cada uno tiene su propio top 5 de asesores con el mismo
+// criterio: si el módulo maneja dinero se ordena por monto y luego por cantidad;
+// si no, por cantidad.
+const MODULES = [
+  { key: 'clientes', title: 'Clientes registrados', type: RECORD_TYPES.cliente, money: false },
+  { key: 'citas', title: 'Citas', type: RECORD_TYPES.cita, money: false },
+  { key: 'negocios', title: 'Negocios abiertos', type: RECORD_TYPES.negocio, money: true },
+  { key: 'cierres', title: 'Cierres', type: RECORD_TYPES.cierre, money: true },
+  { key: 'cobros', title: 'Cobros (tickets cobrados)', type: RECORD_TYPES.cobro, money: true },
+  { key: 'gastos', title: 'Gastos', type: RECORD_TYPES.gasto, money: true },
+];
+
+function buildModuleRankings(records, limit = 5) {
+  const list = Array.isArray(records) ? records : [];
+  return MODULES.map((module) => {
+    const ofType = list.filter((r) => r.type === module.type);
+    const byAdvisor = new Map();
+    ofType.filter((r) => r.asesorId).forEach((r) => {
+      const entry = byAdvisor.get(r.asesorId) || { asesorId: r.asesorId, asesor: r.asesor, count: 0, amount: 0 };
+      entry.count += 1;
+      entry.amount += num(r.amount);
+      byAdvisor.set(r.asesorId, entry);
+    });
+    const top = Array.from(byAdvisor.values())
+      .sort((a, b) => (module.money ? b.amount - a.amount : 0) || b.count - a.count || a.asesor.localeCompare(b.asesor))
+      .slice(0, limit)
+      .map((entry, index) => ({ position: index + 1, ...entry }));
+    return {
+      key: module.key,
+      title: module.title,
+      type: module.type,
+      money: module.money,
+      total: {
+        count: ofType.length,
+        amount: ofType.reduce((acc, r) => acc + num(r.amount), 0),
+      },
+      list: top,
+    };
+  });
+}
+
 module.exports = {
   RECORD_TYPES,
+  MODULES,
   buildTimeline,
   buildRanking,
+  buildModuleRankings,
 };

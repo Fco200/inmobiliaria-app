@@ -4,13 +4,14 @@
   "title": "Actualización 2.44 — La buena",
   "date": "2026-12-01",
   "notes": [
-    "Lanzamiento programado: la actualización «la buena» se activa el 1 de diciembre de 2026 a las 12:00 PM de Hermosillo, Sonora, México.",
+    "Actualización «la buena» ya disponible: el banner de lanzamiento se muestra al entrar al CRM.",
     "Al entrar al CRM verás el banner de lanzamiento con la imagen de la actualización; se muestra una sola vez por usuario, primero 5 segundos quieto y luego se desvanece lentamente en 3.5 segundos.",
     "Si todavía no respondiste la encuesta FV DIGITAL HMO, pasas por ella y al terminar ves el banner antes de regresar al inicio; si ya la respondiste, lo ves directo al entrar.",
     "El banner se adapta a PC, tablet, celular y PWA: la imagen completa se muestra centrada sin recortar su contenido.",
     "El aviso de nueva versión llega por notificación push y dentro de la app, y Soporte puede relanzarlo cuando lo necesite.",
     "Reportes: el filtro Desde/Hasta ahora sí cambia los números de prospectos y contactos; la comparativa y los totales se recalculan con cada fecha.",
-    "Reportes: el Excel incluye hojas por MES y por SEMANA con gráficas, TOP 5 de asesores y el DETALLE de todos los movimientos con día y hora de Hermosillo.",
+    "Reportes: top 5 de asesores en cada módulo (clientes, citas, negocios, cierres, cobros y gastos) con el mismo criterio, y la ventana «Ver todo el detalle» para gerencia.",
+    "Reportes: el Excel incluye hojas por MES y por SEMANA con gráficas, TOP 5 general y por módulo, y el DETALLE de todos los movimientos con día y hora de Hermosillo.",
     "Se mantienen los reportes con Excel, tablas y gráficas, la encuesta única, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
   ],
   "spotlight": {
@@ -18,7 +19,7 @@
     "icon": "&#127881;",
     "badge": "NUEVO EN 2.44",
     "title": "LA ACTUALIZACIÓN LA BUENA YA LLEGÓ",
-    "lead": "A partir de las 12:00 PM del 1 de diciembre verás el banner de lanzamiento al entrar (o al terminar la encuesta, si aún no la respondiste).",
+    "lead": "Ya está disponible. Al entrar verás el banner de lanzamiento (o al terminar la encuesta, si aún no la respondiste).",
     "cta": "VER INICIO",
     "href": "home.html",
     "steps": [

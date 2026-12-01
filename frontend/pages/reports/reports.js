@@ -241,44 +241,83 @@ window.Pages.reports = {
       return date.toLocaleTimeString('es-MX', { timeZone: 'America/Hermosillo', hour: '2-digit', minute: '2-digit' });
     }
 
-    // Mejores 5 asesores (orden: dinero cobrado, luego cierres y citas).
-    function rankingCard(list) {
-      const top = Array.isArray(list) ? list : [];
-      const max = Math.max(1, ...top.map((r) => n(r.cobrado)));
-      const body = top.map((r) => `
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
-          <div style="width:28px;font-weight:700;">${r.position}</div>
-          <div style="width:200px;font-size:13px;font-weight:600;">${UI.escapeHtml(r.name)}</div>
-          <div style="flex:1;min-width:160px;"><div class="progress"><div class="progress-bar" style="width:${(n(r.cobrado) / max) * 100}%;"></div></div></div>
-          <div style="min-width:230px;text-align:right;font-size:13px;">${money(r.cobrado)} cobrado · ${n(r.citas)} citas · ${n(r.cierres)} cierres</div>
-        </div>`).join('');
+    // Top 5 de asesores por módulo (clientes, citas, negocios, cierres, cobros,
+    // gastos). Mismo criterio en todos: dinero primero si el módulo maneja
+    // dinero, y cantidad como desempate o si no maneja dinero.
+    function moduleCards(list) {
+      const modules = Array.isArray(list) ? list : [];
+      const cards = modules.map((m) => {
+        const value = (r) => (m.money ? n(r.amount) : n(r.count));
+        const max = Math.max(1, ...m.list.map(value));
+        const rows = m.list.map((r) => `
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <div style="width:22px;font-weight:700;">${r.position}</div>
+            <div style="flex:1;min-width:120px;font-size:13px;font-weight:600;">${UI.escapeHtml(r.asesor || '—')}</div>
+            <div style="flex:1;min-width:80px;"><div class="progress"><div class="progress-bar" style="width:${(value(r) / max) * 100}%;"></div></div></div>
+            <div style="min-width:120px;text-align:right;font-size:12px;">${m.money ? `${money(r.amount)} · ${n(r.count)}` : n(r.count)}</div>
+          </div>`).join('');
+        const total = m.money ? `${money(m.total.amount)} · ${n(m.total.count)} registros` : `${n(m.total.count)} registros`;
+        return `
+          <div class="card">
+            <h3 style="margin-top:0;font-size:16px;">${UI.escapeHtml(m.title)} <small class="text-muted" style="font-weight:400;">${total}</small></h3>
+            ${rows || '<p class="text-muted">Sin movimientos en el periodo.</p>'}
+            <button class="btn btn-secondary" type="button" data-detail-type="${UI.escapeHtml(m.type)}">Ver todo</button>
+          </div>`;
+      }).join('');
       return `
-        <div class="card mt-2">
-          <h3 style="margin-top:0;">Mejores 5 asesores <small class="text-muted" style="font-weight:400;">ordenados por dinero cobrado, luego cierres y citas</small></h3>
-          ${body || '<p class="text-muted">Sin actividad en el periodo.</p>'}
-        </div>`;
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px;">${cards}</div>`;
     }
 
-    // Detalle de todos los movimientos: del más reciente al más antiguo.
-    function recordsTable(list) {
-      const rows = Array.isArray(list) ? list : [];
-      const shown = rows.slice(0, 500);
-      const note = rows.length > shown.length ? ` · mostrando ${shown.length}; descarga el Excel para ver todo` : '';
-      const body = shown.map((r) => `
-        <tr>
-          <td>${safeDate(r.at)}</td>
-          <td>${timeOf(r.at)}</td>
-          <td>${UI.escapeHtml(r.asesor || '—')}</td>
-          <td>${UI.escapeHtml(r.type || '—')}</td>
-          <td>${UI.escapeHtml(r.detail || '—')}</td>
-          <td>${UI.escapeHtml(stageLabel(r.status))}</td>
-          <td>${n(r.amount) ? money(r.amount) : '—'}</td>
-        </tr>`).join('');
-      return tableCard(
-        'Detalle de movimientos', `${rows.length} registro${rows.length === 1 ? '' : 's'}${note}`,
-        ['Fecha', 'Hora', 'Asesor', 'Tipo', 'Detalle', 'Estado', 'Monto'],
-        body, 7, 'Sin movimientos en el periodo.'
-      );
+    // Ventana especial para gerencia: todo el detalle de movimientos, con filtro
+    // por tipo. Se abre con "Ver todo" de cada módulo o con el botón general.
+    function openDetailWindow(records, modules, initialType) {
+      const all = Array.isArray(records) ? records : [];
+      const overlay = document.createElement('div');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px;';
+      const options = [{ value: '', label: 'Todos los movimientos' }]
+        .concat((Array.isArray(modules) ? modules : []).map((m) => ({ value: m.type, label: m.title })));
+      overlay.innerHTML = `
+        <div class="card" style="width:min(1200px,100%);max-height:92vh;display:flex;flex-direction:column;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <h3 style="margin:0;flex:1;">Detalle de movimientos</h3>
+            <select class="form-control" id="detail-type" style="min-width:220px;">
+              ${options.map((o) => `<option value="${UI.escapeHtml(o.value)}">${UI.escapeHtml(o.label)}</option>`).join('')}
+            </select>
+            <button class="btn btn-secondary" type="button" id="detail-close">Cerrar &times;</button>
+          </div>
+          <div id="detail-body" style="overflow:auto;"></div>
+        </div>`;
+
+      const body = overlay.querySelector('#detail-body');
+      const select = overlay.querySelector('#detail-type');
+      const paint = () => {
+        const list = all.filter((r) => !select.value || r.type === select.value);
+        const rows = list.map((r) => `
+          <tr>
+            <td>${safeDate(r.at)}</td>
+            <td>${timeOf(r.at)}</td>
+            <td>${UI.escapeHtml(r.asesor || '—')}</td>
+            <td>${UI.escapeHtml(r.type || '—')}</td>
+            <td>${UI.escapeHtml(r.detail || '—')}</td>
+            <td>${UI.escapeHtml(stageLabel(r.status))}</td>
+            <td>${n(r.amount) ? money(r.amount) : '—'}</td>
+          </tr>`).join('');
+        body.innerHTML = `
+          <p class="text-muted" style="margin:0 0 8px;font-size:13px;">${list.length} registro${list.length === 1 ? '' : 's'} · del más reciente al más antiguo</p>
+          <table class="table">
+            <thead><tr><th>Fecha</th><th>Hora</th><th>Asesor</th><th>Tipo</th><th>Detalle</th><th>Estado</th><th>Monto</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="7" class="text-muted">Sin movimientos.</td></tr>'}</tbody>
+          </table>`;
+      };
+      const close = () => overlay.remove();
+      select.value = initialType || '';
+      select.addEventListener('change', paint);
+      overlay.querySelector('#detail-close').addEventListener('click', close);
+      overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
+      document.body.appendChild(overlay);
+      paint();
     }
 
     function comparisonTable(rows) {
@@ -330,14 +369,23 @@ window.Pages.reports = {
           ${stat('Inversión', money(t.investment), 'Gastos del periodo')}
           ${stat('Conversión', `${n(t.conversion)}%`, 'Concluidos / total')}
         </div>
-        ${rankingCard(report.ranking)}
+        <div class="card mt-2" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <h3 style="margin:0;flex:1;">Mejores 5 asesores por módulo <small class="text-muted" style="font-weight:400;">mismo criterio en todos los módulos</small></h3>
+          <button class="btn btn-primary" type="button" id="report-detail-all">Ver todo el detalle</button>
+        </div>
+        ${moduleCards(report.moduleRankings)}
         ${comparisonTable(report.byUser)}
-        ${recordsTable(report.records)}
         ${activeBusinessesTable(report.businesses)}
         ${pendingTicketsTable(report.pendingTickets)}
         ${periodTicketsTable(report.tickets)}
         ${expensesTable(report.expenses)}
       `;
+
+      content.querySelectorAll('[data-detail-type]').forEach((btn) => {
+        btn.addEventListener('click', () => openDetailWindow(report.records, report.moduleRankings, btn.dataset.detailType));
+      });
+      const allBtn = content.querySelector('#report-detail-all');
+      if (allBtn) allBtn.addEventListener('click', () => openDetailWindow(report.records, report.moduleRankings, ''));
     }
 
     function renderPersonal(report) {

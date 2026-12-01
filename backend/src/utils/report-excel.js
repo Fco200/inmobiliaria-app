@@ -15,7 +15,7 @@
 // Todas las fechas y horas se muestran en hora de Hermosillo (UTC-7).
 
 const { buildWorkbook } = require('./xlsx');
-const { buildTimeline, buildRanking } = require('./report-analytics');
+const { buildTimeline, buildRanking, buildModuleRankings } = require('./report-analytics');
 const T = require('./report-time');
 
 const COLORS = {
@@ -419,6 +419,48 @@ function rankingSheet(data, options) {
   });
   if (!top.length) rows.push({ height: 22, cells: [{ v: 'Sin actividad en el periodo', s: 'muted' }] });
 
+  const tables = top.length ? [{
+    name: 'TablaTop5',
+    fromRow: headerIndex,
+    toRow: headerIndex + top.length,
+    fromCol: 0,
+    toCol: columns - 1,
+  }] : [];
+  const merges = [[0, 0, 0, columns - 1], [1, 0, 1, columns - 1]];
+
+  // Top 5 de cada módulo (clientes, citas, negocios, cierres, cobros y gastos)
+  // con el mismo criterio que la pantalla.
+  rows.push({ height: 10, cells: [] });
+  const moduleSection = rows.length;
+  rows.push(sectionRow('TOP 5 POR MÓDULO (clientes, citas, negocios, cierres, cobros y gastos)', columns));
+  merges.push([moduleSection, 0, moduleSection, columns - 1]);
+  const moduleHeader = rows.length;
+  rows.push(headerRow(['Lugar', 'Asesor', 'Módulo', 'Cantidad', 'Monto (MXN)']));
+  const modules = buildModuleRankings(data.records);
+  modules.forEach((module) => {
+    module.list.forEach((r) => {
+      rows.push({
+        height: 22,
+        cells: [
+          { v: r.position, s: 'center' },
+          { v: r.asesor || '—', s: 'text' },
+          { v: module.title, s: 'text' },
+          { v: r.count, s: 'number' },
+          { v: money(r.amount), s: 'money' },
+        ],
+      });
+    });
+  });
+  if (rows.length - 1 > moduleHeader) {
+    tables.push({
+      name: 'TablaTop5Modulos',
+      fromRow: moduleHeader,
+      toRow: rows.length - 1,
+      fromCol: 0,
+      toCol: 4,
+    });
+  }
+
   const chartTop = rows.length + 2;
   const chartBottom = chartTop + 22;
   padRows(rows, chartBottom);
@@ -429,14 +471,8 @@ function rankingSheet(data, options) {
     freezeRows: headerIndex + 1,
     columns: [8, 30, 18, 18, 22, 13, 11, 15, 12, 16],
     rows,
-    merges: [[0, 0, 0, columns - 1], [1, 0, 1, columns - 1]],
-    tables: top.length ? [{
-      name: 'TablaTop5',
-      fromRow: headerIndex,
-      toRow: headerIndex + top.length,
-      fromCol: 0,
-      toCol: columns - 1,
-    }] : [],
+    merges,
+    tables,
     charts: [
       {
         type: 'bar',

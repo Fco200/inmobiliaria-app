@@ -88,14 +88,39 @@ test('el libro incluye hojas por mes, por semana, top 5 y detalle completo con g
   assert.ok(workbook.includes(Buffer.from('xl/charts/chart8.xml')), 'debe incluir varias gráficas');
 });
 
-test('el reporte muestra solo el botón de Excel y el top 5 y detalle en pantalla', () => {
+test('el reporte muestra solo el botón de Excel, top 5 por módulo y la ventana de detalle', () => {
   const reports = read('frontend', 'pages', 'reports', 'reports.js');
   assert.match(reports, /id="report-excel"/);
   assert.doesNotMatch(reports, /id="report-csv"/);
-  assert.match(reports, /function rankingCard\(list\)/);
-  assert.match(reports, /function recordsTable\(list\)/);
-  assert.match(reports, /\$\{rankingCard\(report\.ranking\)\}/);
-  assert.match(reports, /\$\{recordsTable\(report\.records\)\}/);
+  assert.match(reports, /function moduleCards\(list\)/);
+  assert.match(reports, /function openDetailWindow\(records, modules, initialType\)/);
+  assert.match(reports, /\$\{moduleCards\(report\.moduleRankings\)\}/);
+  assert.match(reports, /id="report-detail-all"/);
+  assert.match(reports, /data-detail-type="\$\{UI\.escapeHtml\(m\.type\)\}"/);
+});
+
+test('el top 5 usa un solo criterio para todos los módulos y el controlador lo calcula', () => {
+  const analytics = require('../src/utils/report-analytics');
+  const records = [
+    { type: 'Cliente nuevo', asesorId: 'a', asesor: 'Ana', amount: 0 },
+    { type: 'Cliente nuevo', asesorId: 'a', asesor: 'Ana', amount: 0 },
+    { type: 'Cliente nuevo', asesorId: 'b', asesor: 'Beto', amount: 0 },
+    { type: 'Cobro', asesorId: 'b', asesor: 'Beto', amount: 900 },
+    { type: 'Cobro', asesorId: 'a', asesor: 'Ana', amount: 100 },
+    { type: 'Gasto', asesorId: 'a', asesor: 'Ana', amount: 50 },
+  ];
+  const modules = analytics.buildModuleRankings(records);
+  const clients = modules.find((m) => m.key === 'clientes');
+  const cobros = modules.find((m) => m.key === 'cobros');
+  assert.equal(clients.money, false);
+  assert.deepEqual(clients.list.map((r) => r.asesor), ['Ana', 'Beto'], 'sin dinero se ordena por cantidad');
+  assert.deepEqual(cobros.list.map((r) => r.asesor), ['Beto', 'Ana'], 'con dinero se ordena por monto');
+  assert.equal(cobros.total.amount, 1000);
+  assert.equal(modules.length, analytics.MODULES.length);
+
+  const controller = read('backend', 'src', 'controllers', 'report.controller.js');
+  assert.match(controller, /moduleRankings = buildModuleRankings\(records\)/);
+  assert.match(controller, /moduleRankings,\r?\n/);
 });
 
 test('el controlador usa fechas reales para prospectos y contactos', () => {

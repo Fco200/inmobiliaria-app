@@ -22,7 +22,7 @@ test('la versión 2.44 destaca la actualización «la buena» y su banner', () =
   assert.match(meta.spotlight.steps[0].text, /inicio del CRM/);
   assert.match(meta.spotlight.steps[1].text, /encuesta FV DIGITAL HMO/);
   assert.match(meta.spotlight.steps[2].text, /5 segundos.*3\.5 segundos/);
-  assert.ok(meta.notes.some((n) => /12:00 PM de Hermosillo/i.test(n)));
+  assert.ok(meta.notes.some((n) => /ya disponible/i.test(n)));
   assert.ok(meta.notes.some((n) => /banner de lanzamiento/i.test(n)));
   assert.ok(meta.notes.some((n) => /una sola vez por usuario/i.test(n)));
   assert.ok(meta.notes.some((n) => /tablas y gráficas/i.test(n)));

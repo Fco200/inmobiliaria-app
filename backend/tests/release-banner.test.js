@@ -10,14 +10,16 @@ const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 const exists = (...parts) => fs.existsSync(path.join(ROOT, ...parts));
 const service = require('../src/services/release-banner.service');
 
-test('la fecha del lanzamiento es el 1 de diciembre de 2026 a las 12:00 PM de Hermosillo', () => {
+test('el lanzamiento es inmediato: la fecha configurada ya está alcanzada', () => {
   const cfg = service.DEFAULT_CONFIG;
   assert.equal(cfg.timezone, 'America/Hermosillo');
-  assert.equal(cfg.releaseAt, '2026-12-01T19:00:00.000Z');
-  assert.equal(new Date(cfg.releaseAt).toISOString(), '2026-12-01T19:00:00.000Z');
+  assert.equal(service.releaseReached(cfg, new Date()), true);
+});
+
+test('la regla de hora programada sigue funcionando si se vuelve a programar', () => {
+  const cfg = { releaseAt: '2026-12-01T19:00:00.000Z' };
   assert.equal(service.releaseReached(cfg, new Date('2026-12-01T18:59:59.999Z')), false);
   assert.equal(service.releaseReached(cfg, new Date('2026-12-01T19:00:00.000Z')), true);
-  assert.equal(service.releaseReached(cfg, new Date('2026-12-02T00:00:00.000Z')), true);
 });
 
 test('el banner usa la imagen de la actualización con 5 s quietos y 3.5 s de fundido', () => {

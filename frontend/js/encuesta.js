@@ -57,6 +57,27 @@ window.EncuestaPage = (() => {
     if (avatarEl) avatarEl.textContent = String(name).charAt(0).toUpperCase();
   }
 
+  // Tras responder (o si ya había respondido) muestra el banner de lanzamiento
+  // si ya llegó la fecha programada y luego regresa al inicio. Si el banner no
+  // corresponde, va directo a home.html.
+  function goHomeAfterBanner() {
+    let settled = false;
+    const go = () => {
+      if (settled) return;
+      settled = true;
+      window.location.replace('home.html');
+    };
+    if (window.ReleaseBanner && typeof window.ReleaseBanner.showIfDue === 'function') {
+      // showIfDue resuelve cuando el banner termina (o enseguida si no toca).
+      Promise.resolve(window.ReleaseBanner.showIfDue()).then(go).catch(go);
+      // Respaldo: si por cualquier motivo el banner no resuelve, no dejar al
+      // usuario atrapado en la encuesta.
+      setTimeout(go, 14000);
+    } else {
+      go();
+    }
+  }
+
   function showDone(already) {
     if (formWrap) formWrap.classList.add('hidden');
     if (doneBox) doneBox.classList.remove('hidden');
@@ -67,9 +88,7 @@ window.EncuestaPage = (() => {
       if (text) text.textContent = 'Tu respuesta ya está registrada y ligada a tu cuenta. Gracias por ayudar a mejorar el CRM de FV DIGITAL HMO.';
     }
     clearTimeout(redirectTimer);
-    redirectTimer = setTimeout(() => {
-      window.location.replace('home.html');
-    }, already ? 1800 : 2600);
+    redirectTimer = setTimeout(goHomeAfterBanner, already ? 1800 : 2600);
   }
 
   function checkedValues(name) {

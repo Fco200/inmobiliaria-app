@@ -10,6 +10,7 @@
 const asyncHandler = require('../middlewares/asyncHandler');
 const maintenanceService = require('../services/maintenance.service');
 const maintenanceJob = require('../jobs/maintenance.job');
+const releaseBannerService = require('../services/release-banner.service');
 const logger = require('../services/logger.service');
 
 // Construye la respuesta pública normalizada con el esquema solicitado y
@@ -160,8 +161,15 @@ const setMantenimiento = asyncHandler(async (req, res) => {
   });
 });
 
+// GET público: estado del banner de lanzamiento programado. El frontend lo
+// consulta para saber si ya puede mostrar la imagen y con qué tiempos.
+const getReleaseBanner = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await releaseBannerService.getState() });
+});
+
 module.exports = {
   getMantenimientoPublico,
   setMantenimiento,
+  getReleaseBanner,
   publicPayload,
 };

@@ -724,6 +724,26 @@ window.AppShell = (() => {
     document.head.appendChild(script);
   }
 
+  // Banner de lanzamiento: se muestra una vez por usuario a partir de la fecha
+  // programada (1 dic 2026, 12:00 PM Hermosillo). Quien no ha respondido la
+  // encuesta es redirigido antes a encuesta.html, así que aquí ya la respondió.
+  function loadReleaseBanner() {
+    if (!window.ApiClient.isAuthenticated()) return;
+    if (document.getElementById('releasebanner-loaded')) return;
+    const marker = document.createElement('span');
+    marker.id = 'releasebanner-loaded';
+    marker.style.display = 'none';
+    document.body.appendChild(marker);
+    const script = document.createElement('script');
+    script.src = 'js/releaseBanner.js';
+    script.onload = () => {
+      if (!window.ReleaseBanner) return;
+      // Pequeño retardo para no pisar la animación de entrada del módulo.
+      setTimeout(() => { window.ReleaseBanner.showIfDue().catch(() => {}); }, 1200);
+    };
+    document.head.appendChild(script);
+  }
+
   // Botón de Ayuda en la barra superior. Lleva directo al centro de ayuda y
   // soporte (ayuda.html). El recorrido de bienvenida se puede reabrir desde
   // Ayuda cuando el usuario lo necesita.
@@ -1522,6 +1542,7 @@ window.AppShell = (() => {
       injectUpdateButton();
       injectDownloadButton();
       loadAppVersion();
+      loadReleaseBanner();
       startClock();
       injectAssistant();
       loadSounds();

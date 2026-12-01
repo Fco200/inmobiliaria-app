@@ -8,20 +8,24 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-test('la versión 2.43 destaca el Excel con tablas y gráficas y la encuesta única', () => {
+test('la versión 2.44 destaca la actualización «la buena» y su banner', () => {
   const meta = JSON.parse(read('backend', 'version.json'));
-  assert.equal(meta.version, '2.43');
+  assert.equal(meta.version, '2.44');
+  assert.equal(meta.date, '2026-12-01');
   assert.ok(meta.spotlight, 'debe existir una novedad destacada');
+  // Se conserva el tipo soportado por el modal para no romper la mini guía.
   assert.equal(meta.spotlight.type, 'reports-tabs');
-  assert.match(meta.spotlight.title, /REPORTES EN EXCEL CON TABLAS Y GRÁFICAS/);
-  assert.match(meta.spotlight.cta, /IR A REPORTES/);
-  assert.equal(meta.spotlight.href, 'reports.html');
+  assert.match(meta.spotlight.title, /LA ACTUALIZACIÓN LA BUENA YA LLEGÓ/);
+  assert.match(meta.spotlight.cta, /VER INICIO/);
+  assert.equal(meta.spotlight.href, 'home.html');
   assert.equal(meta.spotlight.steps.length, 3);
-  assert.match(meta.spotlight.steps[0].text, /abrir Reportes/);
-  assert.match(meta.spotlight.steps[1].text, /Excel con gráficas/);
-  assert.match(meta.spotlight.steps[2].text, /una sola vez/);
-  assert.ok(meta.notes.some((n) => /tablas nativas|gráficas/i.test(n)));
-  assert.ok(meta.notes.some((n) => /una sola vez/i.test(n)));
+  assert.match(meta.spotlight.steps[0].text, /inicio del CRM/);
+  assert.match(meta.spotlight.steps[1].text, /encuesta FV DIGITAL HMO/);
+  assert.match(meta.spotlight.steps[2].text, /5 segundos.*3\.5 segundos/);
+  assert.ok(meta.notes.some((n) => /12:00 PM de Hermosillo/i.test(n)));
+  assert.ok(meta.notes.some((n) => /banner de lanzamiento/i.test(n)));
+  assert.ok(meta.notes.some((n) => /una sola vez por usuario/i.test(n)));
+  assert.ok(meta.notes.some((n) => /tablas y gráficas/i.test(n)));
   assert.ok(meta.notes.some((n) => /Calendario/i.test(n)));
 });
 

@@ -65,6 +65,19 @@ async function notifyNewVersion({ io, force } = {}) {
       return { skipped: true, reason: 'sin-version' };
     }
 
+    // Lanzamiento programado: si hay un banner de lanzamiento configurado y aún
+    // no llega su fecha, el aviso del arranque se pospone. El job del banner
+    // (release-banner.service) lo envía a la hora exacta con force:true.
+    if (!force) {
+      try {
+        const release = require('./release-banner.service');
+        const cfg = await release.getConfig();
+        if (cfg && cfg.enabled && !release.releaseReached(cfg)) {
+          return { skipped: true, reason: 'programado', releaseAt: cfg.releaseAt };
+        }
+      } catch (e) { /* si falla, se sigue con el comportamiento normal */ }
+    }
+
     const previous = await Config.findOne({ key: CONFIG_KEY }).lean();
     if (!force && previous && String(previous.value) === version) {
       return { skipped: true, reason: 'ya-notificada', version };

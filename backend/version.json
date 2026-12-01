@@ -1,28 +1,28 @@
 {
-  "version": "2.43",
+  "version": "2.44",
   "channel": "estable",
-  "title": "Actualización 2.43",
-  "date": "2026-11-30",
+  "title": "Actualización 2.44 — La buena",
+  "date": "2026-12-01",
   "notes": [
-    "Reportes ahora exporta un Excel completo con datos generales, tablas nativas y gráficas de barras y pastel, además del CSV que ya existía.",
-    "El Excel incluye las hojas Resumen, Comparativa de asesores, Negocios activos, Tickets por cobrar, Tickets del periodo y Gastos.",
-    "La cartera vigente (negocios activos y saldo por cobrar) sigue sin recortarse por las fechas Desde/Hasta; el rango aplica a la actividad del periodo.",
-    "La encuesta FV DIGITAL HMO se responde una sola vez por usuario: el backend rechaza respuestas duplicadas y la app la muestra como completada.",
-    "Soporte puede ver quién respondió y quién falta, y reiniciar la encuesta de una cuenta cuando sea necesario.",
-    "El aviso de nueva versión se puede relanzar al instante desde Soporte > Correo y actualizaciones, con push y banner dentro de la app.",
-    "Se mantienen los reportes generales y personales, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño para PC, móvil y PWA."
+    "Lanzamiento programado: la actualización «la buena» se activa el 1 de diciembre de 2026 a las 12:00 PM de Hermosillo, Sonora, México.",
+    "Al entrar al CRM verás el banner de lanzamiento con la imagen de la actualización; se muestra una sola vez por usuario, primero 5 segundos quieto y luego se desvanece lentamente en 3.5 segundos.",
+    "Si todavía no respondiste la encuesta FV DIGITAL HMO, pasas por ella y al terminar ves el banner antes de regresar al inicio; si ya la respondiste, lo ves directo al entrar.",
+    "El banner se adapta a PC, tablet, celular y PWA: la imagen completa se muestra centrada sin recortar su contenido.",
+    "El aviso de nueva versión llega por notificación push y dentro de la app, y Soporte puede relanzarlo cuando lo necesite.",
+    "Se mantienen los reportes con Excel, tablas y gráficas, la encuesta única, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
   ],
   "spotlight": {
     "type": "reports-tabs",
-    "badge": "NUEVO EN 2.43",
-    "title": "REPORTES EN EXCEL CON TABLAS Y GRÁFICAS",
-    "lead": "Descarga la operación completa lista para analizar. Sigue esta mini guía:",
-    "cta": "IR A REPORTES",
-    "href": "reports.html",
+    "icon": "&#127881;",
+    "badge": "NUEVO EN 2.44",
+    "title": "LA ACTUALIZACIÓN LA BUENA YA LLEGÓ",
+    "lead": "A partir de las 12:00 PM del 1 de diciembre verás el banner de lanzamiento al entrar (o al terminar la encuesta, si aún no la respondiste).",
+    "cta": "VER INICIO",
+    "href": "home.html",
     "steps": [
-      { "text": "Clic aquí para abrir Reportes", "href": "reports.html" },
-      { "text": "Pulsa Excel con gráficas para bajar tablas, datos y gráficas", "href": "reports.html" },
-      { "text": "La encuesta se responde una sola vez; soporte puede reiniciarla", "href": "encuesta.html" }
+      { "text": "Clic aquí para entrar al inicio del CRM", "href": "home.html" },
+      { "text": "Si aún no respondiste la encuesta FV DIGITAL HMO, respóndela y verás el banner al terminar", "href": "encuesta.html" },
+      { "text": "El banner se ve quieto 5 segundos y se desvanece en 3.5 segundos", "href": "actualizaciones.html" }
     ]
   }
 }

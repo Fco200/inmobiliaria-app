@@ -484,6 +484,8 @@ window.API = {
     // Versión actual de la app + changelog (público). La usa el módulo de
     // Actualizaciones y el aviso de "nueva versión disponible".
     version: () => ApiClient.get('/config/version'),
+    // Banner de lanzamiento programado (fecha, imagen y tiempos).
+    releaseBanner: () => ApiClient.get('/config/release-banner'),
   },
 
   soporte: {

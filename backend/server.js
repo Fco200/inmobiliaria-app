@@ -263,6 +263,10 @@ async function start() {
   require('./src/services/version-notice.service')
     .notifyNewVersion({ io })
     .catch((e) => console.warn('[Versión] Aviso de actualización omitido:', e.message));
+  // Banner de lanzamiento programado (1 dic 2026, 12:00 PM Hermosillo). Revisa
+  // la hora cada minuto y dispara el aviso una sola vez cuando llega.
+  const releaseBannerJob = require('./src/services/release-banner.service');
+  releaseBannerJob.startReleaseBannerJob({ io });
   sessionService.setIo(io);
   maintenanceJob.setIo(io);
   maintenanceJob.startMaintenanceJob();
@@ -276,6 +280,7 @@ async function start() {
     setTimeout(() => process.exit(1), 30000).unref();
     stopJobs();
     stopWelcomeJob();
+    require('./src/services/release-banner.service').stopReleaseBannerJob();
     maintenanceJob.stopMaintenanceJob();
     // Termina el lote de correos en curso y libera la campaña para retomarla.
     await campaignWorker.stopCampaignWorker().catch(() => {});

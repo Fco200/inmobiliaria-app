@@ -1,16 +1,22 @@
 'use strict';
 
-// Construye el libro Excel enriquecido del reporte de gerencia a partir de los
-// mismos datos que entrega GET /reports/management. Incluye datos generales,
-// tablas con totales y gráficas nativas de Excel:
-//   · RESUMEN (datos generales, cartera, indicadores y 4 gráficas)
-//   · COMPARATIVA ASESORES (tabla + gráfica de cobranza)
-//   · NEGOCIOS ACTIVOS, TICKETS POR COBRAR, TICKETS DEL PERIODO y GASTOS.
+// Libro Excel del reporte de gerencia, a partir de los mismos datos que entrega
+// GET /reports/management. Hojas:
+//   · RESUMEN            datos generales, cartera, indicadores y 4 gráficas
+//   · MESES              movimientos agrupados por mes + gráficas
+//   · SEMANAS            movimientos agrupados por semana (lunes a domingo) + gráficas
+//   · TOP 5              mejores 5 asesores + gráficas
+//   · COMPARATIVA ASESORES  tabla por asesor + gráficas
+//   · DETALLE            todos los movimientos, con día y hora de Hermosillo
+//   · NEGOCIOS ACTIVOS, TICKETS POR COBRAR, TICKETS DEL PERIODO y GASTOS
 //
 // Regla del reporte: la cartera vigente (negocios activos y tickets por cobrar)
 // NO se recorta por fechas; el rango aplica a la actividad del periodo.
+// Todas las fechas y horas se muestran en hora de Hermosillo (UTC-7).
 
 const { buildWorkbook } = require('./xlsx');
+const { buildTimeline, buildRanking } = require('./report-analytics');
+const T = require('./report-time');
 
 const COLORS = {
   navy: '0E2233',
@@ -35,33 +41,11 @@ function percent(value) {
   return (Number(value) || 0) / 100;
 }
 
-function asDate(value) {
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function two(value) {
-  return String(value).padStart(2, '0');
-}
-
-function dateLabel(value) {
-  const date = asDate(value);
-  if (!date) return '';
-  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
-}
-
-function dateTimeLabel(value) {
-  const date = asDate(value);
-  if (!date) return '';
-  return `${dateLabel(date)} ${two(date.getHours())}:${two(date.getMinutes())}`;
-}
-
 function periodLabel(from, to) {
   if (!from && !to) return 'Histórico completo (sin límite de fechas)';
-  if (from && to) return `${dateLabel(from)} al ${dateLabel(to)}`;
-  if (from) return `Desde ${dateLabel(from)}`;
-  return `Hasta ${dateLabel(to)}`;
+  if (from && to) return `${T.dateLabel(from)} al ${T.dateLabel(to)}`;
+  if (from) return `Desde ${T.dateLabel(from)}`;
+  return `Hasta ${T.dateLabel(to)}`;
 }
 
 function humanize(value) {
@@ -152,23 +136,40 @@ function headerRow(labels) {
   };
 }
 
+function titleRows(title, subtitle, columns) {
+  return [
+    { height: 34, cells: [{ v: title, s: 'coverTitle' }, ...Array(columns - 1).fill(null)] },
+    { height: 20, cells: [{ v: subtitle, s: 'subtitle' }, ...Array(columns - 1).fill(null)] },
+  ];
+}
+
+function padRows(rows, target) {
+  while (rows.length < target) rows.push({ height: 15, cells: [] });
+}
+
 function summaryRows(totals, portfolio, data, options) {
   const rows = [];
+  const merges = [];
+  const sections = {};
   const pushes = (row) => rows.push(row);
+  const section = (key, title, columns) => {
+    sections[key] = rows.length;
+    pushes(sectionRow(title, columns));
+    merges.push([rows.length - 1, 0, rows.length - 1, columns - 1]);
+  };
 
   pushes({ height: 34, cells: [{ v: 'INMOBLES · REPORTE GENERAL DE OPERACIÓN', s: 'coverTitle' }] });
-  pushes({ height: 20, cells: [{ v: `Generado el ${dateTimeLabel(new Date())}`, s: 'subtitle' }] });
-  pushes({
-    height: 20,
-    cells: [{ v: `${periodLabel(options.from, options.to)} · ${options.scope}`, s: 'subtitle' }],
-  });
+  pushes({ height: 20, cells: [{ v: `Generado el ${T.dateLabel(new Date())} ${T.timeLabel(new Date())} (hora de Hermosillo)`, s: 'subtitle' }] });
+  pushes({ height: 20, cells: [{ v: `${periodLabel(options.from, options.to)} · ${options.scope}`, s: 'subtitle' }] });
+  merges.push([0, 0, 0, 5], [1, 0, 1, 5], [2, 0, 2, 5]);
   pushes({ height: 8, cells: [] });
 
-  pushes(sectionRow('DATOS GENERALES', 6));
+  section('general', 'DATOS GENERALES', 6);
   const general = [
     ['Periodo analizado', periodLabel(options.from, options.to)],
     ['Alcance', options.scope],
     ['Asesores incluidos', `${integer(options.advisorCount)} asesor${integer(options.advisorCount) === 1 ? '' : 'es'}`],
+    ['Movimientos registrados', `${integer((data.records || []).length)} (citas, clientes, negocios, cierres, tickets y gastos)`],
     ['Filtros aplicados', options.filtersText],
     ['Moneda', 'Peso mexicano (MXN)'],
   ];
@@ -177,7 +178,7 @@ function summaryRows(totals, portfolio, data, options) {
   });
 
   pushes({ height: 8, cells: [] });
-  pushes(sectionRow('CARTERA VIGENTE (sin recorte por fechas)', 6));
+  section('portfolio', 'CARTERA VIGENTE (sin recorte por fechas)', 6);
   pushes(headerRow(['Concepto', 'Cantidad', 'Monto', '', '', '']));
   const portfolioRows = [
     ['Negocios activos', portfolio.activeBusinesses, portfolio.activeBusinessesValue],
@@ -197,7 +198,7 @@ function summaryRows(totals, portfolio, data, options) {
   });
 
   pushes({ height: 8, cells: [] });
-  pushes(sectionRow('INDICADORES DEL EQUIPO', 6));
+  section('indicators', 'INDICADORES DEL EQUIPO (periodo)', 6);
   pushes(headerRow(['Indicador', 'Valor', '', '', '', '']));
   const indicators = [
     ['Prospectos', integer(totals.prospects), 'number'],
@@ -219,73 +220,55 @@ function summaryRows(totals, portfolio, data, options) {
   });
 
   pushes({ height: 10, cells: [] });
-  pushes(sectionRow('GRÁFICAS DEL PERIODO', 6));
-  // Espacio para las gráficas ancladas abajo (no es necesario llenar celdas).
-  while (rows.length < 76) pushes({ height: 15, cells: [] });
+  section('charts', 'GRÁFICAS DEL PERIODO', 6);
 
+  const top = rows.length;
   const charts = [];
-  const funnel = [
-    totals.prospects,
-    totals.contacts,
-    totals.appointments,
-    totals.negotiations,
-    totals.promises,
-    totals.closures,
-  ].map(integer);
-  if (funnel.some((value) => value > 0)) {
-    charts.push({
-      type: 'bar',
-      title: 'Embudo comercial del periodo',
-      anchor: { fromCol: 0, fromRow: 38, toCol: 7, toRow: 57 },
-      categories: ['Prospectos', 'Contactos', 'Citas', 'Negociaciones', 'Promesas', 'Cierres'],
-      series: [{ name: 'Cantidad', values: funnel, color: COLORS.blue }],
-      numberFormat: '#,##0',
-      showValues: true,
-    });
-  }
+  charts.push({
+    type: 'bar',
+    title: 'Embudo comercial del periodo',
+    anchor: { fromCol: 0, fromRow: top, toCol: 7, toRow: top + 20 },
+    categories: ['Prospectos', 'Contactos', 'Citas', 'Negociaciones', 'Promesas', 'Cierres'],
+    series: [{
+      name: 'Cantidad',
+      values: [totals.prospects, totals.contacts, totals.appointments, totals.negotiations, totals.promises, totals.closures].map(integer),
+      color: COLORS.blue,
+    }],
+    numberFormat: '#,##0',
+    showValues: true,
+  });
+  charts.push({
+    type: 'pie',
+    title: 'Estado de los negocios',
+    anchor: { fromCol: 8, fromRow: top, toCol: 15, toRow: top + 20 },
+    categories: ['Activos', 'Concluidos', 'Cancelados'],
+    series: [{
+      name: 'Negocios',
+      values: [totals.activeBusinesses, totals.concludedBusinesses, totals.cancelledBusinesses].map(integer),
+    }],
+    colors: [COLORS.gold, COLORS.green, COLORS.red],
+    numberFormat: '#,##0',
+  });
+  charts.push({
+    type: 'pie',
+    title: 'Tickets: cobrado vs por cobrar',
+    anchor: { fromCol: 0, fromRow: top + 21, toCol: 7, toRow: top + 41 },
+    categories: ['Cobrado', 'Por cobrar'],
+    series: [{ name: 'Monto', values: [money(totals.ticketsCollected), money(totals.ticketsPendingAmount)] }],
+    colors: [COLORS.green, COLORS.red],
+    numberFormat: '$#,##0.00',
+  });
+  charts.push({
+    type: 'bar',
+    title: 'Cierres vs gastos del periodo (MXN)',
+    anchor: { fromCol: 8, fromRow: top + 21, toCol: 15, toRow: top + 41 },
+    categories: ['Valor de cierres', 'Gastos / inversión'],
+    series: [{ name: 'Monto', values: [money(totals.closureValue), money(totals.investment)], color: COLORS.purple }],
+    numberFormat: '$#,##0.00',
+    showValues: true,
+  });
 
-  const businessStates = [
-    integer(totals.activeBusinesses),
-    integer(totals.concludedBusinesses),
-    integer(totals.cancelledBusinesses),
-  ];
-  if (businessStates.some((value) => value > 0)) {
-    charts.push({
-      type: 'pie',
-      title: 'Estado de los negocios',
-      anchor: { fromCol: 8, fromRow: 38, toCol: 15, toRow: 57 },
-      categories: ['Activos', 'Concluidos', 'Cancelados'],
-      series: [{ name: 'Negocios', values: businessStates }],
-      colors: [COLORS.gold, COLORS.green, COLORS.red],
-      numberFormat: '#,##0',
-    });
-  }
-
-  const ticketMoney = [money(totals.ticketsCollected), money(totals.ticketsPendingAmount)];
-  if (ticketMoney.some((value) => value > 0)) {
-    charts.push({
-      type: 'pie',
-      title: 'Tickets: cobrado vs por cobrar',
-      anchor: { fromCol: 0, fromRow: 58, toCol: 7, toRow: 76 },
-      categories: ['Cobrado', 'Por cobrar'],
-      series: [{ name: 'Monto', values: ticketMoney }],
-      colors: [COLORS.green, COLORS.red],
-      numberFormat: '$#,##0.00',
-    });
-  }
-
-  const valueSplit = [money(totals.closureValue), money(totals.investment)];
-  if (valueSplit.some((value) => value > 0)) {
-    charts.push({
-      type: 'bar',
-      title: 'Cierres vs gastos del periodo (MXN)',
-      anchor: { fromCol: 8, fromRow: 58, toCol: 15, toRow: 76 },
-      categories: ['Valor de cierres', 'Gastos / inversión'],
-      series: [{ name: 'Monto', values: valueSplit, color: COLORS.purple }],
-      numberFormat: '$#,##0.00',
-      showValues: true,
-    });
-  }
+  padRows(rows, top + 42);
 
   return {
     name: 'RESUMEN',
@@ -293,16 +276,190 @@ function summaryRows(totals, portfolio, data, options) {
     freezeRows: 0,
     columns: [30, 24, 18, 16, 16, 16, 3, 10, 10, 10, 10, 10, 10, 10, 10, 10],
     rows,
-    merges: [
-      [0, 0, 0, 5],
-      [1, 0, 1, 5],
-      [2, 0, 2, 5],
-      [4, 0, 4, 5],
-      [11, 0, 11, 5],
-      [18, 0, 18, 5],
-      [34, 0, 34, 5],
-    ],
+    merges,
     charts,
+  };
+}
+
+// Hoja de periodos (meses o semanas): tabla con totales y dos gráficas.
+function periodSheet({ name, title, unit, buckets, labelOf, options }) {
+  const list = Array.isArray(buckets) ? buckets : [];
+  const labels = [
+    'Periodo', 'Citas', 'Clientes nuevos', 'Negocios abiertos', 'Cierres',
+    'Tickets generados (MXN)', 'Cobrado (MXN)', 'Gastos (MXN)', 'Cobrado menos gastos (MXN)',
+  ];
+  const columns = labels.length;
+  const rows = [
+    ...titleRows(title, `${periodLabel(options.from, options.to)} · ${options.scope} · ${list.length} ${unit}${list.length === 1 ? '' : 's'}`, columns),
+    headerRow(labels),
+  ];
+  const headerIndex = 2;
+
+  const totals = list.reduce((acc, b) => {
+    acc.citas += b.citas;
+    acc.clientes += b.clientes;
+    acc.negocios += b.negocios;
+    acc.cierres += b.cierres;
+    acc.generado += money(b.generado);
+    acc.cobrado += money(b.cobrado);
+    acc.gastos += money(b.gastos);
+    return acc;
+  }, { citas: 0, clientes: 0, negocios: 0, cierres: 0, generado: 0, cobrado: 0, gastos: 0 });
+
+  list.forEach((b) => {
+    rows.push({
+      height: 22,
+      cells: [
+        { v: labelOf(b.key), s: 'text' },
+        { v: b.citas, s: 'number' },
+        { v: b.clientes, s: 'number' },
+        { v: b.negocios, s: 'number' },
+        { v: b.cierres, s: 'number' },
+        { v: money(b.generado), s: 'money' },
+        { v: money(b.cobrado), s: 'money' },
+        { v: money(b.gastos), s: 'money' },
+        { v: money(b.cobrado) - money(b.gastos), s: 'money' },
+      ],
+    });
+  });
+  if (!list.length) rows.push({ height: 22, cells: [{ v: 'Sin movimientos en el periodo', s: 'muted' }] });
+
+  rows.push({
+    height: 24,
+    cells: [
+      { v: 'TOTAL', s: 'totalText' },
+      { v: totals.citas, s: 'totalNumber' },
+      { v: totals.clientes, s: 'totalNumber' },
+      { v: totals.negocios, s: 'totalNumber' },
+      { v: totals.cierres, s: 'totalNumber' },
+      { v: totals.generado, s: 'totalMoney' },
+      { v: totals.cobrado, s: 'totalMoney' },
+      { v: totals.gastos, s: 'totalMoney' },
+      { v: totals.cobrado - totals.gastos, s: 'totalMoney' },
+    ],
+  });
+
+  const chartTop = rows.length + 2;
+  const chartBottom = chartTop + 22;
+  padRows(rows, chartBottom);
+
+  const categories = list.map((b) => labelOf(b.key));
+  const charts = [
+    {
+      type: 'bar',
+      title: `Cobrado vs gastos por ${unit} (MXN)`,
+      anchor: { fromCol: 0, fromRow: chartTop, toCol: 4, toRow: chartBottom },
+      categories,
+      series: [
+        { name: 'Cobrado', values: list.map((b) => money(b.cobrado)), color: COLORS.green },
+        { name: 'Gastos', values: list.map((b) => money(b.gastos)), color: COLORS.red },
+      ],
+      numberFormat: '$#,##0.00',
+    },
+    {
+      type: 'bar',
+      title: `Citas y cierres por ${unit}`,
+      anchor: { fromCol: 4, fromRow: chartTop, toCol: 9, toRow: chartBottom },
+      categories,
+      series: [
+        { name: 'Citas', values: list.map((b) => b.citas), color: COLORS.blue },
+        { name: 'Cierres', values: list.map((b) => b.cierres), color: COLORS.gold },
+      ],
+      numberFormat: '#,##0',
+      showValues: true,
+    },
+  ];
+
+  return {
+    name,
+    freezeRows: headerIndex + 1,
+    columns: [24, 10, 14, 16, 12, 20, 18, 16, 22],
+    rows,
+    merges: [[0, 0, 0, columns - 1], [1, 0, 1, columns - 1]],
+    tables: list.length ? [{
+      name: name === 'MESES' ? 'TablaMeses' : 'TablaSemanas',
+      fromRow: headerIndex,
+      toRow: headerIndex + list.length,
+      fromCol: 0,
+      toCol: columns - 1,
+    }] : [],
+    charts,
+  };
+}
+
+function rankingSheet(data, options) {
+  const top = buildRanking(data.byUser);
+  const labels = [
+    'Lugar', 'Asesor', 'Cobrado (MXN)', 'Generado (MXN)', 'Por cobrar vigente (MXN)',
+    'Prospectos', 'Citas', 'Negociaciones', 'Cierres', 'Negocios activos',
+  ];
+  const columns = labels.length;
+  const rows = [
+    ...titleRows('MEJORES 5 ASESORES', `${periodLabel(options.from, options.to)} · ${options.scope} · orden: dinero cobrado, luego cierres y citas`, columns),
+    headerRow(labels),
+  ];
+  const headerIndex = 2;
+
+  top.forEach((r) => {
+    rows.push({
+      height: 22,
+      cells: [
+        { v: r.position, s: 'center' },
+        { v: r.name, s: 'text' },
+        { v: money(r.cobrado), s: 'money' },
+        { v: money(r.generado), s: 'money' },
+        { v: money(r.porCobrar), s: 'money' },
+        { v: r.prospectos, s: 'number' },
+        { v: r.citas, s: 'number' },
+        { v: r.negociaciones, s: 'number' },
+        { v: r.cierres, s: 'number' },
+        { v: r.negociosActivos, s: 'number' },
+      ],
+    });
+  });
+  if (!top.length) rows.push({ height: 22, cells: [{ v: 'Sin actividad en el periodo', s: 'muted' }] });
+
+  const chartTop = rows.length + 2;
+  const chartBottom = chartTop + 22;
+  padRows(rows, chartBottom);
+
+  const names = top.map((r) => r.name);
+  return {
+    name: 'TOP 5',
+    freezeRows: headerIndex + 1,
+    columns: [8, 30, 18, 18, 22, 13, 11, 15, 12, 16],
+    rows,
+    merges: [[0, 0, 0, columns - 1], [1, 0, 1, columns - 1]],
+    tables: top.length ? [{
+      name: 'TablaTop5',
+      fromRow: headerIndex,
+      toRow: headerIndex + top.length,
+      fromCol: 0,
+      toCol: columns - 1,
+    }] : [],
+    charts: [
+      {
+        type: 'bar',
+        title: 'Top 5 por dinero cobrado (MXN)',
+        anchor: { fromCol: 0, fromRow: chartTop, toCol: 5, toRow: chartBottom },
+        categories: names,
+        series: [{ name: 'Cobrado', values: top.map((r) => money(r.cobrado)), color: COLORS.green }],
+        numberFormat: '$#,##0.00',
+        showValues: true,
+      },
+      {
+        type: 'bar',
+        title: 'Top 5 por citas y cierres',
+        anchor: { fromCol: 5, fromRow: chartTop, toCol: 10, toRow: chartBottom },
+        categories: names,
+        series: [
+          { name: 'Citas', values: top.map((r) => r.citas), color: COLORS.blue },
+          { name: 'Cierres', values: top.map((r) => r.cierres), color: COLORS.gold },
+        ],
+        numberFormat: '#,##0',
+        showValues: true,
+      },
+    ],
   };
 }
 
@@ -339,16 +496,9 @@ function comparisonSheet(data, options) {
     'Tickets por cobrar', 'Conversión',
   ];
   const rows = [
-    {
-      height: 34,
-      cells: [{ v: 'COMPARATIVA POR ASESOR', s: 'coverTitle' }, ...Array(labels.length - 1).fill(null)],
-    },
-    {
-      height: 20,
-      cells: [{ v: `${periodLabel(options.from, options.to)} · ${options.scope}`, s: 'subtitle' }, ...Array(labels.length - 1).fill(null)],
-    },
+    ...titleRows('COMPARATIVA POR ASESOR', `${periodLabel(options.from, options.to)} · ${options.scope}`, labels.length),
     headerRow(labels),
-    ...advisorRows(byUser),
+    ...advisorRows(byUser).map((cells) => ({ height: 22, cells })),
   ];
 
   const totals = data.totals || {};
@@ -378,12 +528,10 @@ function comparisonSheet(data, options) {
   });
 
   const headerIndex = 2;
-  const lastDataIndex = headerIndex + byUser.length; // incluye la fila de totales
   const tableLastRow = headerIndex + byUser.length;
-  const chartTop = lastDataIndex + 4;
-  const chartBottom = chartTop + 20;
-
-  while (rows.length < chartBottom) rows.push({ height: 15, cells: [] });
+  const chartTop = rows.length + 2;
+  const chartBottom = chartTop + 22;
+  padRows(rows, chartBottom);
 
   const ranking = byUser
     .slice()
@@ -406,7 +554,7 @@ function comparisonSheet(data, options) {
   }
 
   const portfolio = data.portfolio || {};
-  if (money(portfolio.pendingTicketsAmount) > 0) {
+  if (money(portfolio.pendingTicketsAmount) > 0 || money(totals.ticketsCollected) > 0) {
     charts.push({
       type: 'pie',
       title: 'Tickets por cobrar del equipo',
@@ -426,12 +574,6 @@ function comparisonSheet(data, options) {
     freezeRows: headerIndex + 1,
     columns: [26, 16, 11, 11, 10, 10, 13, 11, 10, 16, 15, 13, 11, 11, 15, 17, 17, 18, 11],
     rows,
-    autoFilter: {
-      fromRow: headerIndex,
-      toRow: headerIndex + byUser.length,
-      fromCol: 0,
-      toCol: labels.length - 1,
-    },
     tables: byUser.length ? [{
       name: 'TablaComparativa',
       fromRow: headerIndex,
@@ -447,6 +589,51 @@ function comparisonSheet(data, options) {
   };
 }
 
+// Todos los movimientos del periodo, del más reciente al más antiguo, con día y
+// hora de Hermosillo para poder filtrar por fecha u hora en Excel.
+function detailSheet(data, options) {
+  const list = Array.isArray(data.records) ? data.records : [];
+  const labels = ['Fecha', 'Hora', 'Día', 'Asesor', 'Tipo', 'Detalle', 'Estado', 'Monto (MXN)'];
+  const rows = [
+    ...titleRows('DETALLE DE MOVIMIENTOS', `${list.length} registro${list.length === 1 ? '' : 's'} · ${periodLabel(options.from, options.to)} · ${options.scope}`, labels.length),
+    headerRow(labels),
+  ];
+  const headerIndex = 2;
+
+  list.forEach((r) => {
+    const at = T.asDate(r.at);
+    rows.push({
+      height: 20,
+      cells: [
+        { v: T.wallClock(at), s: 'date' },
+        { v: T.timeLabel(at), s: 'center' },
+        { v: T.weekdayLabel(at), s: 'center' },
+        { v: r.asesor || '—', s: 'text' },
+        { v: r.type, s: 'text' },
+        { v: r.detail || '—', s: 'wrap' },
+        { v: humanize(r.status), s: 'center' },
+        r.amount ? { v: money(r.amount), s: 'money' } : { v: '—', s: 'center' },
+      ],
+    });
+  });
+  if (!list.length) rows.push({ height: 22, cells: [{ v: 'Sin movimientos en el periodo', s: 'muted' }] });
+
+  return {
+    name: 'DETALLE',
+    freezeRows: headerIndex + 1,
+    columns: [13, 8, 12, 24, 18, 42, 16, 16],
+    rows,
+    merges: [[0, 0, 0, labels.length - 1], [1, 0, 1, labels.length - 1]],
+    tables: list.length ? [{
+      name: 'TablaDetalle',
+      fromRow: headerIndex,
+      toRow: headerIndex + list.length,
+      fromCol: 0,
+      toCol: labels.length - 1,
+    }] : [],
+  };
+}
+
 function businessesSheet(data, options) {
   const list = Array.isArray(data.businesses) ? data.businesses : [];
   const labels = [
@@ -454,14 +641,7 @@ function businessesSheet(data, options) {
     'Cliente', 'Propiedad', 'Fecha de alta',
   ];
   const rows = [
-    {
-      height: 34,
-      cells: [{ v: 'NEGOCIOS ACTIVOS (CARTERA VIGENTE)', s: 'coverTitle' }, ...Array(labels.length - 1).fill(null)],
-    },
-    {
-      height: 20,
-      cells: [{ v: `${list.length} negocio${list.length === 1 ? '' : 's'} activo${list.length === 1 ? '' : 's'} · sin recorte por fechas · ${options.scope}`, s: 'subtitle' }, ...Array(labels.length - 1).fill(null)],
-    },
+    ...titleRows('NEGOCIOS ACTIVOS (CARTERA VIGENTE)', `${list.length} negocio${list.length === 1 ? '' : 's'} activo${list.length === 1 ? '' : 's'} · sin recorte por fechas · ${options.scope}`, labels.length),
     headerRow(labels),
   ];
 
@@ -477,7 +657,7 @@ function businessesSheet(data, options) {
         { v: businessAdvisors(business), s: 'wrap' },
         { v: businessClient(business), s: 'wrap' },
         { v: businessProperty(business), s: 'wrap' },
-        { v: asDate(business.createdAt), s: 'date' },
+        { v: T.wallClock(business.createdAt), s: 'date' },
       ],
     });
   });
@@ -505,12 +685,6 @@ function businessesSheet(data, options) {
     freezeRows: headerIndex + 1,
     columns: [30, 18, 15, 18, 15, 30, 28, 38, 14],
     rows,
-    autoFilter: {
-      fromRow: headerIndex,
-      toRow: headerIndex + Math.max(0, list.length - 1),
-      fromCol: 0,
-      toCol: labels.length - 1,
-    },
     tables: list.length ? [{
       name: 'TablaNegocios',
       fromRow: headerIndex,
@@ -530,19 +704,13 @@ function ticketsSheet(name, title, subtitle, list) {
     'Negocio', 'Asesor', 'Generado', 'Cobrado', 'Saldo', 'Estado',
     'Fecha de generación', 'Fecha de cobro',
   ];
+  const items = Array.isArray(list) ? list : [];
   const rows = [
-    {
-      height: 34,
-      cells: [{ v: title, s: 'coverTitle' }, ...Array(labels.length - 1).fill(null)],
-    },
-    {
-      height: 20,
-      cells: [{ v: subtitle, s: 'subtitle' }, ...Array(labels.length - 1).fill(null)],
-    },
+    ...titleRows(title, subtitle, labels.length),
     headerRow(labels),
   ];
 
-  (Array.isArray(list) ? list : []).forEach((ticket) => {
+  items.forEach((ticket) => {
     rows.push({
       height: 22,
       cells: [
@@ -552,13 +720,13 @@ function ticketsSheet(name, title, subtitle, list) {
         { v: money(ticket.collectedAmount), s: 'money' },
         { v: ticketBalance(ticket), s: 'money' },
         { v: humanize(ticket.status), s: 'center' },
-        { v: asDate(ticket.generatedAt || ticket.createdAt), s: 'date' },
-        { v: asDate(ticket.collectedAt), s: 'date' },
+        { v: T.wallClock(ticket.generatedAt || ticket.createdAt), s: 'date' },
+        { v: T.wallClock(ticket.collectedAt), s: 'date' },
       ],
     });
   });
 
-  const totals = (Array.isArray(list) ? list : []).reduce((acc, ticket) => {
+  const totals = items.reduce((acc, ticket) => {
     acc.generated += money(ticket.generatedAmount);
     acc.collected += money(ticket.collectedAmount);
     acc.pending += ticketBalance(ticket);
@@ -580,22 +748,15 @@ function ticketsSheet(name, title, subtitle, list) {
   });
 
   const headerIndex = 2;
-  const listLength = Array.isArray(list) ? list.length : 0;
   return {
     name,
     freezeRows: headerIndex + 1,
     columns: [32, 22, 15, 15, 15, 12, 16, 16],
     rows,
-    autoFilter: {
-      fromRow: headerIndex,
-      toRow: headerIndex + Math.max(0, listLength - 1),
-      fromCol: 0,
-      toCol: labels.length - 1,
-    },
-    tables: listLength ? [{
+    tables: items.length ? [{
       name: `Tabla${String(name).replace(/[^A-Za-z0-9]/g, '')}`,
       fromRow: headerIndex,
-      toRow: headerIndex + listLength,
+      toRow: headerIndex + items.length,
       fromCol: 0,
       toCol: labels.length - 1,
     }] : [],
@@ -610,14 +771,7 @@ function expensesSheet(data, options) {
   const list = Array.isArray(data.expenses) ? data.expenses : [];
   const labels = ['Fecha', 'Asesor', 'Concepto', 'Categoría', 'Negocio', 'Monto', 'Observaciones'];
   const rows = [
-    {
-      height: 34,
-      cells: [{ v: 'GASTOS E INVERSIÓN DEL PERIODO', s: 'coverTitle' }, ...Array(labels.length - 1).fill(null)],
-    },
-    {
-      height: 20,
-      cells: [{ v: `${periodLabel(options.from, options.to)} · ${options.scope}`, s: 'subtitle' }, ...Array(labels.length - 1).fill(null)],
-    },
+    ...titleRows('GASTOS E INVERSIÓN DEL PERIODO', `${periodLabel(options.from, options.to)} · ${options.scope}`, labels.length),
     headerRow(labels),
   ];
 
@@ -625,7 +779,7 @@ function expensesSheet(data, options) {
     rows.push({
       height: 26,
       cells: [
-        { v: asDate(expense.date), s: 'date' },
+        { v: T.wallClock(expense.date), s: 'date' },
         { v: personName(expense.user) || '—', s: 'text' },
         { v: expense.concept || '—', s: 'wrap' },
         { v: humanize(expense.category), s: 'text' },
@@ -656,12 +810,6 @@ function expensesSheet(data, options) {
     freezeRows: headerIndex + 1,
     columns: [14, 22, 32, 14, 30, 15, 42],
     rows,
-    autoFilter: {
-      fromRow: headerIndex,
-      toRow: headerIndex + Math.max(0, list.length - 1),
-      fromCol: 0,
-      toCol: labels.length - 1,
-    },
     tables: list.length ? [{
       name: 'TablaGastos',
       fromRow: headerIndex,
@@ -699,21 +847,43 @@ function buildManagementWorkbook(data, filters) {
     filtersText,
   };
 
+  const timeline = report.timeline || buildTimeline(report.records || [], options.from, options.to);
+  const pending = Array.isArray(report.pendingTickets) ? report.pendingTickets : [];
+  const collected = Array.isArray(report.tickets) ? report.tickets : [];
+
   return buildWorkbook([
     summaryRows(report.totals || {}, report.portfolio || {}, report, options),
+    periodSheet({
+      name: 'MESES',
+      title: 'MOVIMIENTOS POR MES',
+      unit: 'mes',
+      buckets: timeline.months,
+      labelOf: T.monthLabel,
+      options,
+    }),
+    periodSheet({
+      name: 'SEMANAS',
+      title: 'MOVIMIENTOS POR SEMANA (lunes a domingo)',
+      unit: 'semana',
+      buckets: timeline.weeks,
+      labelOf: T.weekLabel,
+      options,
+    }),
+    rankingSheet(report, options),
     comparisonSheet(report, options),
+    detailSheet(report, options),
     businessesSheet(report, options),
     ticketsSheet(
       'TICKETS POR COBRAR',
       'TICKETS POR COBRAR (CARTERA VIGENTE)',
-      `${(report.pendingTickets || []).length} ticket${(report.pendingTickets || []).length === 1 ? '' : 's'} pendiente${(report.pendingTickets || []).length === 1 ? '' : 's'} · saldo vigente sin recorte por fechas`,
-      report.pendingTickets
+      `${pending.length} ticket${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} · saldo vigente sin recorte por fechas`,
+      pending
     ),
     ticketsSheet(
       'TICKETS DEL PERIODO',
       'TICKETS GENERADOS O COBRADOS EN EL PERIODO',
-      `${periodLabel(options.from, options.to)} · ${(report.tickets || []).length} movimiento${(report.tickets || []).length === 1 ? '' : 's'}`,
-      report.tickets
+      `${periodLabel(options.from, options.to)} · ${collected.length} movimiento${collected.length === 1 ? '' : 's'}`,
+      collected
     ),
     expensesSheet(report, options),
   ]);
@@ -722,7 +892,6 @@ function buildManagementWorkbook(data, filters) {
 module.exports = {
   buildManagementWorkbook,
   _private: {
-    dateLabel,
     periodLabel,
     humanize,
     ticketBalance,

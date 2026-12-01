@@ -79,7 +79,6 @@ window.Pages.reports = {
           ${canManagement ? `
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary" type="button" id="report-excel">&#128202;&nbsp; Excel con gráficas</button>
-              <button class="btn btn-secondary" type="button" id="report-csv">&#11015;&nbsp; CSV</button>
             </div>` : ''}
         </div>
       </div>
@@ -235,6 +234,53 @@ window.Pages.reports = {
       );
     }
 
+    function timeOf(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleTimeString('es-MX', { timeZone: 'America/Hermosillo', hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Mejores 5 asesores (orden: dinero cobrado, luego cierres y citas).
+    function rankingCard(list) {
+      const top = Array.isArray(list) ? list : [];
+      const max = Math.max(1, ...top.map((r) => n(r.cobrado)));
+      const body = top.map((r) => `
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+          <div style="width:28px;font-weight:700;">${r.position}</div>
+          <div style="width:200px;font-size:13px;font-weight:600;">${UI.escapeHtml(r.name)}</div>
+          <div style="flex:1;min-width:160px;"><div class="progress"><div class="progress-bar" style="width:${(n(r.cobrado) / max) * 100}%;"></div></div></div>
+          <div style="min-width:230px;text-align:right;font-size:13px;">${money(r.cobrado)} cobrado · ${n(r.citas)} citas · ${n(r.cierres)} cierres</div>
+        </div>`).join('');
+      return `
+        <div class="card mt-2">
+          <h3 style="margin-top:0;">Mejores 5 asesores <small class="text-muted" style="font-weight:400;">ordenados por dinero cobrado, luego cierres y citas</small></h3>
+          ${body || '<p class="text-muted">Sin actividad en el periodo.</p>'}
+        </div>`;
+    }
+
+    // Detalle de todos los movimientos: del más reciente al más antiguo.
+    function recordsTable(list) {
+      const rows = Array.isArray(list) ? list : [];
+      const shown = rows.slice(0, 500);
+      const note = rows.length > shown.length ? ` · mostrando ${shown.length}; descarga el Excel para ver todo` : '';
+      const body = shown.map((r) => `
+        <tr>
+          <td>${safeDate(r.at)}</td>
+          <td>${timeOf(r.at)}</td>
+          <td>${UI.escapeHtml(r.asesor || '—')}</td>
+          <td>${UI.escapeHtml(r.type || '—')}</td>
+          <td>${UI.escapeHtml(r.detail || '—')}</td>
+          <td>${UI.escapeHtml(stageLabel(r.status))}</td>
+          <td>${n(r.amount) ? money(r.amount) : '—'}</td>
+        </tr>`).join('');
+      return tableCard(
+        'Detalle de movimientos', `${rows.length} registro${rows.length === 1 ? '' : 's'}${note}`,
+        ['Fecha', 'Hora', 'Asesor', 'Tipo', 'Detalle', 'Estado', 'Monto'],
+        body, 7, 'Sin movimientos en el periodo.'
+      );
+    }
+
     function comparisonTable(rows) {
       const body = (rows || []).map((u) => `
         <tr>
@@ -284,7 +330,9 @@ window.Pages.reports = {
           ${stat('Inversión', money(t.investment), 'Gastos del periodo')}
           ${stat('Conversión', `${n(t.conversion)}%`, 'Concluidos / total')}
         </div>
+        ${rankingCard(report.ranking)}
         ${comparisonTable(report.byUser)}
+        ${recordsTable(report.records)}
         ${activeBusinessesTable(report.businesses)}
         ${pendingTicketsTable(report.pendingTickets)}
         ${periodTicketsTable(report.tickets)}
@@ -430,17 +478,6 @@ window.Pages.reports = {
         excelBtn.disabled = false;
       }
     });
-    const csvBtn = container.querySelector('#report-csv');
-    if (csvBtn) csvBtn.addEventListener('click', async () => {
-      try {
-        UI.toast('Generando CSV del reporte...', 'info');
-        await API.reports.managementCsv(managementParams());
-        UI.toast('CSV del reporte exportado', 'success');
-      } catch (error) {
-        UI.toast(error.message, 'error');
-      }
-    });
-
     load();
   },
 };

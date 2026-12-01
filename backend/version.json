@@ -9,6 +9,8 @@
     "Si todavía no respondiste la encuesta FV DIGITAL HMO, pasas por ella y al terminar ves el banner antes de regresar al inicio; si ya la respondiste, lo ves directo al entrar.",
     "El banner se adapta a PC, tablet, celular y PWA: la imagen completa se muestra centrada sin recortar su contenido.",
     "El aviso de nueva versión llega por notificación push y dentro de la app, y Soporte puede relanzarlo cuando lo necesite.",
+    "Reportes: el filtro Desde/Hasta ahora sí cambia los números de prospectos y contactos; la comparativa y los totales se recalculan con cada fecha.",
+    "Reportes: el Excel incluye hojas por MES y por SEMANA con gráficas, TOP 5 de asesores y el DETALLE de todos los movimientos con día y hora de Hermosillo.",
     "Se mantienen los reportes con Excel, tablas y gráficas, la encuesta única, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
   ],
   "spotlight": {

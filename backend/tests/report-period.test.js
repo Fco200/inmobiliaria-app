@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
+const time = require('../src/utils/report-time');
+const analytics = require('../src/utils/report-analytics');
+const { buildManagementWorkbook } = require('../src/utils/report-excel');
+
+test('las fechas del reporte se leen en hora de Hermosillo (UTC-7)', () => {
+  // 12:00 PM de Hermosillo del 1 de diciembre de 2026 = 19:00 UTC.
+  assert.equal(time.dateLabel('2026-12-01T19:00:00.000Z'), '01/12/2026');
+  assert.equal(time.timeLabel('2026-12-01T19:00:00.000Z'), '12:00');
+  // 06:00 UTC del 1 de diciembre aún es 30 de noviembre en Hermosillo.
+  assert.equal(time.dayKey('2026-12-01T06:00:00.000Z'), '2026-11-30');
+  assert.equal(time.monthKey('2026-12-01T06:00:00.000Z'), '2026-11');
+  assert.equal(time.timeLabel('2026-12-01T06:30:00.000Z'), '23:30');
+});
+
+test('las semanas empiezan en lunes y los meses se agrupan por mes de Hermosillo', () => {
+  // 2 de diciembre de 2026 es miércoles: su semana empieza el lunes 30 de noviembre.
+  assert.equal(time.weekKey('2026-12-02T15:00:00.000Z'), '2026-11-30');
+  assert.equal(time.weekLabel('2026-11-30'), '30/11/2026 al 06/12/2026');
+  assert.equal(time.monthLabel('2026-11'), 'Nov 2026');
+});
+
+test('los rangos de meses y semanas cubren Desde/Hasta sin huecos', () => {
+  assert.deepEqual(time.monthKeysBetween('2026-10-15', '2026-12-01'), ['2026-10', '2026-11', '2026-12']);
+  assert.deepEqual(time.weekKeysBetween('2026-11-25', '2026-12-10'), ['2026-11-23', '2026-11-30', '2026-12-07']);
+});
+
+test('la línea de tiempo agrupa citas, cierres, cobros y gastos por mes y por semana', () => {
+  const records = [
+    { type: 'Cita', at: '2026-11-03T18:00:00.000Z', amount: 0 },
+    { type: 'Cobro', at: '2026-11-04T18:00:00.000Z', amount: 1000 },
+    { type: 'Gasto', at: '2026-11-04T19:00:00.000Z', amount: 300 },
+    { type: 'Cierre', at: '2026-12-01T19:00:00.000Z', amount: 500000 },
+    { type: 'Cobro', at: '2026-12-02T19:00:00.000Z', amount: 250 },
+  ];
+  const timeline = analytics.buildTimeline(records, '2026-10-01T07:00:00.000Z', '2026-12-31T06:59:00.000Z');
+
+  const nov = timeline.months.find((b) => b.key === '2026-11');
+  const dec = timeline.months.find((b) => b.key === '2026-12');
+  const oct = timeline.months.find((b) => b.key === '2026-10');
+  assert.equal(nov.citas, 1);
+  assert.equal(nov.cobrado, 1000);
+  assert.equal(nov.gastos, 300);
+  assert.equal(dec.cierres, 1);
+  assert.equal(dec.cobrado, 250);
+  assert.equal(oct.citas, 0, 'los meses vacíos del rango deben aparecer en cero');
+
+  const week = timeline.weeks.find((b) => b.key === '2026-11-30');
+  assert.ok(week, 'la semana del 30 de noviembre debe existir');
+  assert.equal(week.cierres, 1);
+});
+
+test('el top 5 ordena por dinero cobrado y luego por cierres', () => {
+  const byUser = [
+    { userName: 'Ana', prospects: 3, appointments: 2, closures: 1, ticketsCollected: 1000, ticketsGenerated: 2000 },
+    { userName: 'Beto', prospects: 9, appointments: 1, closures: 0, ticketsCollected: 5000, ticketsGenerated: 6000 },
+    { userName: 'Caro', prospects: 1, appointments: 1, closures: 2, ticketsCollected: 1000, ticketsGenerated: 0 },
+    { userName: 'Dani', prospects: 0, appointments: 0, closures: 0, ticketsCollected: 0, ticketsGenerated: 0 },
+  ];
+  const top = analytics.buildRanking(byUser);
+  assert.deepEqual(top.map((r) => r.name), ['Beto', 'Caro', 'Ana']);
+  assert.deepEqual(top.map((r) => r.position), [1, 2, 3]);
+  assert.ok(!top.some((r) => r.name === 'Dani'), 'sin actividad no entra al top');
+});
+
+test('el libro incluye hojas por mes, por semana, top 5 y detalle completo con gráficas', () => {
+  const data = {
+    totals: { prospects: 2, appointments: 1, closures: 1, ticketsCollected: 1000, ticketsPendingAmount: 0 },
+    portfolio: { activeBusinesses: 0, pendingTickets: 0, pendingTicketsAmount: 0 },
+    byUser: [{ userName: 'Ana', prospects: 2, appointments: 1, closures: 1, ticketsCollected: 1000 }],
+    records: [
+      { type: 'Cita', at: '2026-11-03T18:00:00.000Z', asesor: 'Ana', detail: 'visita · Juan', status: 'pendiente', amount: 0 },
+      { type: 'Cobro', at: '2026-11-04T18:00:00.000Z', asesor: 'Ana', detail: 'Casa Lomas', status: 'parcial', amount: 1000 },
+    ],
+  };
+  const workbook = buildManagementWorkbook(data, { from: '2026-10-01T07:00:00.000Z', to: '2026-11-30T06:59:00.000Z' });
+  assert.equal(workbook.subarray(0, 2).toString('latin1'), 'PK');
+  assert.ok(workbook.includes(Buffer.from('xl/worksheets/sheet10.xml')), 'debe tener 10 hojas');
+  assert.ok(workbook.includes(Buffer.from('xl/tables/table1.xml')), 'la hoja MESES debe tener tabla nativa');
+  assert.ok(workbook.includes(Buffer.from('xl/charts/chart8.xml')), 'debe incluir varias gráficas');
+});
+
+test('el reporte muestra solo el botón de Excel y el top 5 y detalle en pantalla', () => {
+  const reports = read('frontend', 'pages', 'reports', 'reports.js');
+  assert.match(reports, /id="report-excel"/);
+  assert.doesNotMatch(reports, /id="report-csv"/);
+  assert.match(reports, /function rankingCard\(list\)/);
+  assert.match(reports, /function recordsTable\(list\)/);
+  assert.match(reports, /\$\{rankingCard\(report\.ranking\)\}/);
+  assert.match(reports, /\$\{recordsTable\(report\.records\)\}/);
+});
+
+test('el controlador usa fechas reales para prospectos y contactos', () => {
+  const controller = read('backend', 'src', 'controllers', 'report.controller.js');
+  assert.match(controller, /clientPeriod = buildPeriodFilter\(from, to, 'fechaRegistro'\)/);
+  assert.doesNotMatch(controller, /Client\.countDocuments\(\{ \.\.\.period, asesorAsignado/);
+  assert.match(controller, /const records = await collectRecords/);
+  assert.match(controller, /const timeline = buildTimeline\(records, from, to\)/);
+  assert.match(controller, /const ranking = buildRanking\(rows\)/);
+});

@@ -22,7 +22,7 @@ test('Mis reportes separa REPORTES GENERALES y REPORTE PERSONAL para jefes', () 
   assert.match(reports, /id="report-from"/);
   assert.match(reports, /id="report-to"/);
   assert.match(reports, /id="report-apply"/, 'debe haber botón de actualizar');
-  assert.match(reports, /id="report-csv"/, 'debe poder exportar CSV');
+  assert.doesNotMatch(reports, /id="report-csv"/, 'el botón CSV se quitó: solo queda el Excel');
   assert.doesNotMatch(reports, /card\('Comisiones'/, 'no debe duplicar tickets cobrados como comisiones');
 });
 

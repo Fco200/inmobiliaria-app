@@ -7,6 +7,24 @@ const {
   Client, Appointment, Business, Expense, Ticket, User, Task, Goal,
 } = require('../models');
 const { isBoss, isCustomRole, hasPermission } = require('../utils/scope');
+const { buildTimeline, buildRanking, RECORD_TYPES } = require('../utils/report-analytics');
+
+const RECORD_LIMIT = 5000;
+const BUSINESS_OWNER_FIELDS = 'name currentStage valueOperation createdAt finishedAt status mainAdvisor partnerAdvisor asesor_captador_id asesor_cliente_id captadorExternalName partnerAdvisorName';
+
+function idOf(value) {
+  if (!value) return '';
+  return String(value._id || value);
+}
+
+function nameOf(value) {
+  if (!value || typeof value !== 'object') return '';
+  return String(value.name || value.nombre || '').trim();
+}
+
+function label(value) {
+  return String(value || '').replace(/_/g, ' ').trim();
+}
 
 // Mismos códigos canónicos que usa el módulo de Negocios (PROMESA, FIRMA…).
 const NEGOTIATION_STAGES = ['negociacion', 'INTEGRACION', 'AVALUO', 'REVISION_AVALUO', 'NOTARIA', 'DICTAMEN_PRESUPUESTO'];
@@ -81,6 +99,8 @@ function businessOwnerMatch(userIds) {
 
 async function advisorIndicators(userId, { from, to, propertyType, operationType, businessStage }) {
   const period = buildPeriodFilter(from, to);
+  // Los clientes se registran con fechaRegistro (no existe un campo "date").
+  const clientPeriod = buildPeriodFilter(from, to, 'fechaRegistro');
   const businessPeriod = buildPeriodFilter(from, to, 'createdAt');
   const finishedPeriod = buildPeriodFilter(from, to, 'finishedAt');
   // Mismo criterio de propiedad que la cartera: un negocio cuenta para el
@@ -89,8 +109,8 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
 
   const [prospects, contacts, appointments, tasks, activeBusinesses, concludedBusinesses, cancelledBusinesses, expenses, goals] =
     await Promise.all([
-      Client.countDocuments({ ...period, asesorAsignado: userId, status: 'activo' }),
-      Client.countDocuments({ ...period, asesorAsignado: userId, funnelStage: { $in: ['contacto', 'perfilado', 'cita', 'negociacion', 'promesa', 'cierre'] } }),
+      Client.countDocuments({ ...clientPeriod, asesorAsignado: userId, status: 'activo' }),
+      Client.countDocuments({ ...clientPeriod, asesorAsignado: userId, funnelStage: { $in: ['contacto', 'perfilado', 'cita', 'negociacion', 'promesa', 'cierre'] } }),
       Appointment.countDocuments({ ...period, user: userId }),
       Task.countDocuments({ assignedTo: userId }),
       Business.countDocuments({ ...businessPeriod, ...ownsBusiness, status: 'activo' }),
@@ -239,6 +259,117 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
     goals,
     conversion,
   };
+}
+
+// Movimientos del periodo en una sola lista (citas, clientes, negocios, cierres,
+// tickets y gastos), cada uno con su fecha y hora exactas para ordenar y filtrar.
+async function collectRecords(targetIds, advisorNames, { from, to }) {
+  const users = { $in: targetIds };
+  const businessQuery = (filter) => Business.find(filter)
+    .select(BUSINESS_OWNER_FIELDS)
+    .populate('mainAdvisor', 'name')
+    .populate('partnerAdvisor', 'name')
+    .populate('asesor_captador_id', 'name')
+    .populate('asesor_cliente_id', 'name')
+    .sort({ createdAt: -1 })
+    .limit(RECORD_LIMIT)
+    .lean();
+
+  const [appointments, clients, opened, closed, generated, collected, expenses] = await Promise.all([
+    Appointment.find({ user: users, ...buildPeriodFilter(from, to, 'date') })
+      .select('user date type typeOther concepto place status client')
+      .populate('client', 'nombre')
+      .sort({ date: -1 })
+      .limit(RECORD_LIMIT)
+      .lean(),
+    Client.find({ asesorAsignado: users, ...buildPeriodFilter(from, to, 'fechaRegistro') })
+      .select('nombre asesorAsignado fechaRegistro funnelStage')
+      .sort({ fechaRegistro: -1 })
+      .limit(RECORD_LIMIT)
+      .lean(),
+    businessQuery({ ...businessOwnerMatch(targetIds), ...buildPeriodFilter(from, to, 'createdAt') }),
+    businessQuery({ ...businessOwnerMatch(targetIds), status: 'concluido', ...buildPeriodFilter(from, to, 'finishedAt') }),
+    Ticket.find({ user: users, status: { $ne: 'cancelado' }, ...ticketDateExpr('generatedAt', from, to) })
+      .select('user business generatedAmount generatedAt createdAt status')
+      .populate('business', 'name')
+      .populate('user', 'name')
+      .limit(RECORD_LIMIT)
+      .lean(),
+    Ticket.find({ user: users, collectedAmount: { $gt: 0 }, ...ticketDateExpr('collectedAt', from, to) })
+      .select('user business collectedAmount collectedAt status')
+      .populate('business', 'name')
+      .populate('user', 'name')
+      .limit(RECORD_LIMIT)
+      .lean(),
+    Expense.find({ user: users, ...buildPeriodFilter(from, to, 'date') })
+      .select('user date concept category amount business')
+      .populate('business', 'name')
+      .populate('user', 'name')
+      .sort({ date: -1 })
+      .limit(RECORD_LIMIT)
+      .lean(),
+  ]);
+
+  const targetSet = new Set(targetIds.map(String));
+  const records = [];
+  const push = (type, at, owner, detail, status, amount) => {
+    if (!at) return;
+    records.push({
+      type,
+      at,
+      asesorId: owner.id,
+      asesor: owner.name || '—',
+      detail: detail || '—',
+      status: label(status),
+      amount: Number(amount) || 0,
+    });
+  };
+  const ownerById = (id) => ({ id, name: advisorNames.get(id) || '' });
+
+  appointments.forEach((a) => {
+    const id = idOf(a.user);
+    push(
+      RECORD_TYPES.cita,
+      a.date,
+      ownerById(id),
+      `${label(a.typeOther || a.type) || 'cita'} · ${nameOf(a.client) || a.place || a.concepto || '—'}`,
+      a.status,
+      0
+    );
+  });
+
+  clients.forEach((c) => {
+    const id = idOf(c.asesorAsignado);
+    push(RECORD_TYPES.cliente, c.fechaRegistro, ownerById(id), c.nombre, c.funnelStage, 0);
+  });
+
+  const businessOwner = (business) => {
+    const candidates = [business.mainAdvisor, business.partnerAdvisor, business.asesor_captador_id, business.asesor_cliente_id];
+    const hit = candidates.find((c) => c && targetSet.has(idOf(c)));
+    if (hit) return { id: idOf(hit), name: nameOf(hit) || advisorNames.get(idOf(hit)) || '' };
+    return { id: '', name: business.captadorExternalName || '' };
+  };
+
+  opened.forEach((b) => push(RECORD_TYPES.negocio, b.createdAt, businessOwner(b), b.name, b.currentStage, b.valueOperation));
+  closed.forEach((b) => push(RECORD_TYPES.cierre, b.finishedAt, businessOwner(b), b.name, 'concluido', b.valueOperation));
+
+  generated.forEach((t) => {
+    const owner = { id: idOf(t.user), name: nameOf(t.user) || advisorNames.get(idOf(t.user)) || '' };
+    push(RECORD_TYPES.ticketGenerado, t.generatedAt || t.createdAt, owner, nameOf(t.business), t.status, t.generatedAmount);
+  });
+
+  collected.forEach((t) => {
+    const owner = { id: idOf(t.user), name: nameOf(t.user) || advisorNames.get(idOf(t.user)) || '' };
+    push(RECORD_TYPES.cobro, t.collectedAt, owner, nameOf(t.business), t.status, t.collectedAmount);
+  });
+
+  expenses.forEach((e) => {
+    const owner = { id: idOf(e.user), name: nameOf(e.user) || advisorNames.get(idOf(e.user)) || '' };
+    const detail = [e.concept, label(e.category)].filter(Boolean).join(' · ');
+    push(RECORD_TYPES.gasto, e.date, owner, detail, '', e.amount);
+  });
+
+  return records.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 
 // Prepara los indicadores por asesor (solo gerencia/admin). Compartido entre el
@@ -395,6 +526,11 @@ async function buildManagementData(req) {
     ]),
   ]);
 
+  const advisorNames = new Map(advisors.map((u) => [String(u._id), u.name]));
+  const records = await collectRecords(targetIds, advisorNames, { from, to });
+  const timeline = buildTimeline(records, from, to);
+  const ranking = buildRanking(rows);
+
   const activePortfolio = activeBusinessAgg[0] || {};
   const pendingPortfolio = pendingTicketAgg[0] || {};
   const portfolio = {
@@ -425,6 +561,9 @@ async function buildManagementData(req) {
     pendingTickets: pendingTicketList,
     tickets,
     expenses: expenseList,
+    records,
+    timeline,
+    ranking,
   };
 }
 

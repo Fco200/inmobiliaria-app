@@ -39,6 +39,7 @@ const maintenanceService = require('../services/maintenance.service');
 const mailConfig = require('../services/mailConfig.service');
 const { mailStatus, sendTestMail } = require('../services/mail.service');
 const { queueWelcome } = require('../services/welcome.service');
+const versionNoticeService = require('../services/version-notice.service');
 
 const signSoporteToken = (userId, expiresIn = jwtExpiresIn) =>
   jwt.sign({ id: userId }, jwtSecret, { expiresIn });
@@ -1652,6 +1653,139 @@ const eliminarEncuesta = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Encuesta eliminada. El usuario deberá responderla de nuevo.' });
 });
 
+// Control por usuario: lista a TODO el equipo con su estado de encuesta
+// (respondió / pendiente), la fecha y la opción de reiniciarla. Así soporte no
+// depende de buscar la respuesta: puede ver quién falta y liberar a alguien que
+// necesite contestarla de nuevo.
+const listarEncuestasUsuarios = asyncHandler(async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const q = String(req.query.q || '').trim();
+  const status = String(req.query.status || 'all').trim();
+
+  const surveyRows = await Survey.find({}).select('user createdAt updatedAt').lean();
+  const answered = new Map();
+  surveyRows.forEach((row) => {
+    if (row.user) answered.set(String(row.user), row.createdAt || row.updatedAt || null);
+  });
+
+  const filter = {};
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ name: rx }, { email: rx }, { username: rx }];
+  }
+
+  const users = await User.find(filter)
+    .populate('role', 'code name')
+    .sort({ name: 1 })
+    .lean();
+
+  const mapped = users.map((user) => {
+    const roleCode = (user.role && user.role.code) || '';
+    const roleName = (user.role && user.role.name) || '';
+    const answeredAt = answered.get(String(user._id)) || user.surveyCompletedAt || null;
+    // Soporte técnico (superadmin) está exento de la encuesta obligatoria.
+    const exempt = roleCode === 'superadmin';
+    return {
+      _id: user._id,
+      name: user.name || user.username || 'Usuario',
+      username: user.username || '',
+      email: user.email || '',
+      photo: user.photo || '',
+      roleCode,
+      roleName,
+      accountStatus: user.status || '',
+      status: exempt ? 'exempt' : (answeredAt ? 'answered' : 'pending'),
+      answeredAt: answeredAt || null,
+    };
+  });
+
+  const counts = {
+    total: mapped.length,
+    answered: mapped.filter((item) => item.status === 'answered').length,
+    pending: mapped.filter((item) => item.status === 'pending').length,
+    exempt: mapped.filter((item) => item.status === 'exempt').length,
+  };
+  counts.completionPct = counts.total - counts.exempt > 0
+    ? Math.round((counts.answered / (counts.total - counts.exempt)) * 100)
+    : 0;
+
+  const filtered = ['answered', 'pending', 'exempt'].includes(status)
+    ? mapped.filter((item) => item.status === status)
+    : mapped;
+
+  const total = filtered.length;
+  const start = (page - 1) * limit;
+  const items = filtered.slice(start, start + limit);
+
+  res.json({
+    success: true,
+    data: {
+      items,
+      total,
+      page,
+      limit,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      stats: counts,
+    },
+  });
+});
+
+const reiniciarEncuestaUsuario = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id).select('name username email');
+  if (!user) return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
+
+  const deleted = await Survey.deleteMany({ user: user._id });
+  await User.updateOne({ _id: user._id }, { $set: { surveyCompletedAt: null } });
+
+  const name = user.name || user.username || user.email || 'el usuario';
+  await logActivity({
+    entityType: 'Survey',
+    entityId: user._id,
+    user: req.user._id,
+    action: 'reiniciar',
+    message: `Soporte reinició la encuesta de ${name}`,
+  });
+
+  res.json({
+    success: true,
+    message: `Encuesta reiniciada para ${name}. En su siguiente carga deberá responderla de nuevo.`,
+    data: { userId: user._id, deleted: deleted.deletedCount || 0 },
+  });
+});
+
+// Relanza manualmente el aviso de nueva versión (push + Socket.IO) sin esperar
+// a un reinicio del servidor. Útil cuando se publica una actualización y se
+// quiere avisar de inmediato.
+const reenviarAvisoVersion = asyncHandler(async (req, res) => {
+  const result = await versionNoticeService.notifyNewVersion({
+    io: req.app.get('io'),
+    force: true,
+  });
+
+  if (result && result.error) {
+    return res.status(500).json({
+      success: false,
+      message: `No se pudo enviar el aviso: ${result.error}`,
+    });
+  }
+  if (result && result.skipped) {
+    return res.status(400).json({
+      success: false,
+      message: result.reason === 'development'
+        ? 'El envío real de avisos está desactivado en desarrollo.'
+        : 'No hay una versión publicada para avisar.',
+      data: result,
+    });
+  }
+
+  res.json({
+    success: true,
+    message: `Aviso de la versión ${result.version} enviado a ${Number(result.sent) || 0} dispositivo(s) y a las sesiones abiertas.`,
+    data: result,
+  });
+});
+
 module.exports = {
   estadoCorreo,
   guardarCorreo,
@@ -1704,4 +1838,7 @@ module.exports = {
   eliminarSuscriptor,
   listarEncuestas,
   eliminarEncuesta,
+  listarEncuestasUsuarios,
+  reiniciarEncuestaUsuario,
+  reenviarAvisoVersion,
 };

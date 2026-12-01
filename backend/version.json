@@ -1,28 +1,28 @@
 {
-  "version": "2.42",
+  "version": "2.43",
   "channel": "estable",
-  "title": "Actualización 2.42",
+  "title": "Actualización 2.43",
   "date": "2026-11-30",
   "notes": [
-    "Administración y gerencia ahora son los ojos de la app: Reportes generales muestran negocios activos, tickets por cobrar, cobrados, gastos y la comparativa de todo el equipo.",
-    "Dentro de Reportes ya puedes alternar entre REPORTES GENERALES y REPORTE PERSONAL; los jefes ven su propia cartera con userId=me sin salir de la pantalla.",
-    "La cartera vigente (negocios activos y saldo por cobrar) ya no se corta por las fechas Desde/Hasta; el rango sigue aplicando a la actividad del periodo.",
-    "Los roles personalizados con permiso reports_gerencia o system_admin también consultan los reportes generales.",
-    "Se mantienen la encuesta obligatoria FV DIGITAL HMO, los logos, el aviso push, los tickets, Escrituración y el filtro Disponible del inventario.",
-    "Tus citas siguen desde Calendario, con sus colores y puntitos de actividad.",
-    "Diseño responsivo en Reportes para celular, tablet, PC y PWA."
+    "Reportes ahora exporta un Excel completo con datos generales, tablas nativas y gráficas de barras y pastel, además del CSV que ya existía.",
+    "El Excel incluye las hojas Resumen, Comparativa de asesores, Negocios activos, Tickets por cobrar, Tickets del periodo y Gastos.",
+    "La cartera vigente (negocios activos y saldo por cobrar) sigue sin recortarse por las fechas Desde/Hasta; el rango aplica a la actividad del periodo.",
+    "La encuesta FV DIGITAL HMO se responde una sola vez por usuario: el backend rechaza respuestas duplicadas y la app la muestra como completada.",
+    "Soporte puede ver quién respondió y quién falta, y reiniciar la encuesta de una cuenta cuando sea necesario.",
+    "El aviso de nueva versión se puede relanzar al instante desde Soporte > Correo y actualizaciones, con push y banner dentro de la app.",
+    "Se mantienen los reportes generales y personales, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño para PC, móvil y PWA."
   ],
   "spotlight": {
     "type": "reports-tabs",
-    "badge": "NUEVO EN 2.42",
-    "title": "REPORTES GENERALES Y REPORTE PERSONAL",
-    "lead": "Administración y gerencia ya ven toda la operación. Sigue esta mini guía:",
+    "badge": "NUEVO EN 2.43",
+    "title": "REPORTES EN EXCEL CON TABLAS Y GRÁFICAS",
+    "lead": "Descarga la operación completa lista para analizar. Sigue esta mini guía:",
     "cta": "IR A REPORTES",
     "href": "reports.html",
     "steps": [
       { "text": "Clic aquí para abrir Reportes", "href": "reports.html" },
-      { "text": "En REPORTES GENERALES elige Todo el equipo o un asesor", "href": "reports.html" },
-      { "text": "Cambia a REPORTE PERSONAL para ver solo tu cartera y tickets", "href": "reports.html" }
+      { "text": "Pulsa Excel con gráficas para bajar tablas, datos y gráficas", "href": "reports.html" },
+      { "text": "La encuesta se responde una sola vez; soporte puede reiniciarla", "href": "encuesta.html" }
     ]
   }
 }

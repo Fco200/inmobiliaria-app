@@ -2,6 +2,7 @@
 
 const asyncHandler = require('../middlewares/asyncHandler');
 const { toCsv, sendCsv } = require('../utils/csv');
+const { buildManagementWorkbook } = require('../utils/report-excel');
 const {
   Client, Appointment, Business, Expense, Ticket, User, Task, Goal,
 } = require('../models');
@@ -493,4 +494,20 @@ const managementCsv = asyncHandler(async (req, res) => {
   ]));
 });
 
-module.exports = { management, managementCsv };
+// Exportación Excel enriquecida: datos generales, tablas con totales y
+// gráficas nativas. Se conserva el CSV (/management/export) para quien lo use.
+const managementXlsx = asyncHandler(async (req, res) => {
+  if (!canViewManagement(req)) {
+    return res.status(403).json({ success: false, message: 'Solo gerencia, dirección o administración pueden ver este reporte' });
+  }
+
+  const data = await buildManagementData(req);
+  const workbook = buildManagementWorkbook(data, req.query || {});
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="reporte-gerencia-${stamp}.xlsx"`);
+  res.setHeader('Content-Length', String(workbook.length));
+  res.send(workbook);
+});
+
+module.exports = { management, managementCsv, managementXlsx };

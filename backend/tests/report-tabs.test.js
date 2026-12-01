@@ -68,3 +68,110 @@ test('el backend de gerencia resuelve me y devuelve la cartera vigente', () => {
   assert.match(balanceBlock, /match: \{ user: userId, status: \{ \$ne: 'cancelado' \} \}/);
   assert.doesNotMatch(balanceBlock, /ticketDateExpr/);
 });
+
+test('Reportes exporta un Excel con datos generales, tablas nativas y gráficas', () => {
+  const routes = read('backend', 'src', 'routes', 'general.routes.js');
+  const controller = read('backend', 'src', 'controllers', 'report.controller.js');
+  const services = read('frontend', 'js', 'services', 'index.js');
+  const reports = read('frontend', 'pages', 'reports', 'reports.js');
+  const excel = read('backend', 'src', 'utils', 'report-excel.js');
+  const engine = read('backend', 'src', 'utils', 'xlsx.js');
+
+  assert.match(routes, /management\/export-excel/);
+  assert.match(controller, /const managementXlsx = asyncHandler/);
+  assert.match(controller, /application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);
+  assert.match(services, /managementExcel:/);
+  assert.match(services, /downloadXlsx:/);
+  assert.match(reports, /id="report-excel"/, 'debe existir el botón de Excel');
+  assert.match(reports, /API\.reports\.managementExcel/);
+
+  // El libro usa tablas nativas de Excel y gráficas de barras/pastel.
+  assert.match(engine, /function tableXml\(/);
+  assert.match(engine, /<tableParts count="/);
+  assert.match(excel, /name: 'TablaComparativa'/);
+  assert.match(excel, /name: 'TablaNegocios'/);
+  assert.match(excel, /name: 'TablaGastos'/);
+  assert.match(excel, /type: 'bar'/);
+  assert.match(excel, /type: 'pie'/);
+});
+
+test('el libro Excel de gerencia se genera como un XLSX real', () => {
+  const { buildManagementWorkbook } = require('../src/utils/report-excel');
+
+  const byUser = [{
+    userName: 'Ana López',
+    advisor: { role: 'Asesora', roleCode: 'asesor' },
+    prospects: 10, contacts: 8, appointments: 4, tasks: 5,
+    negotiations: 3, promises: 2, closures: 1,
+    closureValue: 500000, commission: 25000, cancellations: 0,
+    activeBusinesses: 2, concludedBusinesses: 1, cancelledBusinesses: 0,
+    investment: 1500, ticketsGenerated: 300000, ticketsCollected: 200000,
+    ticketsPendingAmount: 100000, ticketsCount: 2, ticketsPending: 1,
+    ticketsCollectedCount: 1, goals: 1, conversion: 30,
+  }];
+  const totals = {
+    ...byUser[0],
+    ticketsPendingAmount: 100000,
+  };
+  const data = {
+    from: '2026-11-01',
+    to: '2026-11-30',
+    totals,
+    portfolio: {
+      activeBusinesses: 2,
+      activeBusinessesValue: 1200000,
+      pendingTickets: 1,
+      pendingTicketsAmount: 100000,
+    },
+    byUser,
+    businesses: [{
+      name: 'Casa Lomas',
+      currentStage: 'NOTARIA',
+      operationType: 'venta',
+      valueOperation: 1200000,
+      ticketValue: 500000,
+      mainAdvisor: { name: 'Ana López' },
+      buyerClient: { name: 'María García' },
+      property: { folio: 'F-1', address: 'Lomas 45', city: 'Querétaro', type: 'Casa' },
+      createdAt: new Date('2026-11-10T12:00:00Z'),
+    }],
+    pendingTickets: [{
+      business: { name: 'Casa Lomas' },
+      user: { name: 'Ana López' },
+      generatedAmount: 500000,
+      collectedAmount: 400000,
+      status: 'parcial',
+      generatedAt: new Date('2026-11-10T12:00:00Z'),
+      collectedAt: null,
+      createdAt: new Date('2026-11-10T12:00:00Z'),
+    }],
+    tickets: [{
+      business: { name: 'Casa Lomas' },
+      user: { name: 'Ana López' },
+      generatedAmount: 500000,
+      collectedAmount: 200000,
+      status: 'parcial',
+      generatedAt: new Date('2026-11-10T12:00:00Z'),
+      collectedAt: new Date('2026-11-20T12:00:00Z'),
+      createdAt: new Date('2026-11-10T12:00:00Z'),
+    }],
+    expenses: [{
+      date: new Date('2026-11-12T12:00:00Z'),
+      user: { name: 'Ana López' },
+      concept: 'Publicidad',
+      category: 'marketing',
+      business: { name: 'Casa Lomas' },
+      amount: 1500,
+      observations: '',
+    }],
+  };
+
+  const workbook = buildManagementWorkbook(data, { from: '2026-11-01', to: '2026-11-30' });
+  assert.ok(Buffer.isBuffer(workbook), 'debe devolver un Buffer');
+  assert.equal(workbook.subarray(0, 2).toString('latin1'), 'PK', 'debe ser un ZIP/XLSX');
+  assert.ok(workbook.includes(Buffer.from('xl/charts/chart1.xml')), 'incluye gráficas');
+  assert.ok(workbook.includes(Buffer.from('xl/tables/table1.xml')), 'incluye tablas nativas');
+  assert.ok(workbook.includes(Buffer.from('xl/worksheets/sheet6.xml')), 'incluye las 6 hojas');
+
+  assert.doesNotThrow(() => buildManagementWorkbook({}, {}), 'sin datos también debe generar un libro válido');
+});

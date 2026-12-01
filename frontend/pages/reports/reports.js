@@ -77,8 +77,9 @@ window.Pages.reports = {
             <button class="btn btn-secondary" type="button" id="report-clear-dates">Limpiar fechas</button>
           </div>
           ${canManagement ? `
-            <div>
-              <button class="btn btn-secondary" type="button" id="report-csv">&#11015;&nbsp; Exportar CSV</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-primary" type="button" id="report-excel">&#128202;&nbsp; Excel con gráficas</button>
+              <button class="btn btn-secondary" type="button" id="report-csv">&#11015;&nbsp; CSV</button>
             </div>` : ''}
         </div>
       </div>
@@ -415,6 +416,19 @@ window.Pages.reports = {
       if (fromEl) fromEl.value = '';
       if (toEl) toEl.value = '';
       load();
+    });
+    const excelBtn = container.querySelector('#report-excel');
+    if (excelBtn) excelBtn.addEventListener('click', async () => {
+      try {
+        excelBtn.disabled = true;
+        UI.toast('Generando Excel con tablas y gráficas...', 'info');
+        await API.reports.managementExcel(managementParams());
+        UI.toast('Excel del reporte exportado', 'success');
+      } catch (error) {
+        UI.toast(error.message, 'error');
+      } finally {
+        excelBtn.disabled = false;
+      }
     });
     const csvBtn = container.querySelector('#report-csv');
     if (csvBtn) csvBtn.addEventListener('click', async () => {

@@ -10,8 +10,21 @@ const Cache = window.AppCache || {
 };
 
 window.API = {
-  // Descarga un CSV desde el backend y dispara la descarga en el navegador.
+  // Descarga un archivo binario (CSV/XLSX) desde el backend y dispara la
+  // descarga en el navegador.
   downloadCsv: async (path, filename, params) => {
+    const blob = await ApiClient.getBlob(path, params);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  downloadXlsx: async (path, filename, params) => {
     const blob = await ApiClient.getBlob(path, params);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -431,6 +444,11 @@ window.API = {
   reports: {
     management: (params) => ApiClient.get('/reports/management', params),
     managementCsv: (params) => API.downloadCsv('/reports/management/export', 'reporte-gerencia.csv', params),
+    managementExcel: (params) => API.downloadXlsx(
+      '/reports/management/export-excel',
+      `reporte-gerencia-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      params
+    ),
   },
 
   assistant: {
@@ -585,6 +603,11 @@ window.API = {
     // Encuestas de satisfacción FV DIGITAL HMO respondidas por los usuarios.
     encuestas: (params) => soporteJson(`/soporte/encuestas${qs(params)}`),
     eliminarEncuesta: (id) => soporteJson(`/soporte/encuestas/${id}`, { method: 'DELETE' }),
+    encuestasUsuarios: (params) => soporteJson(`/soporte/encuestas/usuarios${qs(params)}`),
+    reiniciarEncuestaUsuario: (id) => soporteJson(`/soporte/encuestas/usuarios/${id}/reiniciar`, { method: 'POST' }),
+
+    // Relanza el aviso de nueva versión (push + aviso dentro de la app).
+    notificarVersion: () => soporteJson('/soporte/version/notificar', { method: 'POST' }),
 
     // Correo saliente: el SUPERADMIN configura el proveedor HTTPS desde el
     // panel (sin entrar a Render) y comprueba la entrega con un correo real.

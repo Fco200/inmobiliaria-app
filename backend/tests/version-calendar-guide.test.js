@@ -8,20 +8,21 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-test('la versión 2.42 destaca los reportes generales y personales', () => {
+test('la versión 2.43 destaca el Excel con tablas y gráficas y la encuesta única', () => {
   const meta = JSON.parse(read('backend', 'version.json'));
-  assert.equal(meta.version, '2.42');
+  assert.equal(meta.version, '2.43');
   assert.ok(meta.spotlight, 'debe existir una novedad destacada');
   assert.equal(meta.spotlight.type, 'reports-tabs');
-  assert.match(meta.spotlight.title, /REPORTES GENERALES Y REPORTE PERSONAL/);
+  assert.match(meta.spotlight.title, /REPORTES EN EXCEL CON TABLAS Y GRÁFICAS/);
   assert.match(meta.spotlight.cta, /IR A REPORTES/);
   assert.equal(meta.spotlight.href, 'reports.html');
   assert.equal(meta.spotlight.steps.length, 3);
   assert.match(meta.spotlight.steps[0].text, /abrir Reportes/);
-  assert.match(meta.spotlight.steps[1].text, /Todo el equipo/);
-  assert.match(meta.spotlight.steps[2].text, /REPORTE PERSONAL/);
-  assert.ok(meta.notes.some((n) => /negocios activos, tickets por cobrar/i.test(n)));
-  assert.ok(meta.notes.some((n) => /citas siguen desde Calendario/i.test(n)));
+  assert.match(meta.spotlight.steps[1].text, /Excel con gráficas/);
+  assert.match(meta.spotlight.steps[2].text, /una sola vez/);
+  assert.ok(meta.notes.some((n) => /tablas nativas|gráficas/i.test(n)));
+  assert.ok(meta.notes.some((n) => /una sola vez/i.test(n)));
+  assert.ok(meta.notes.some((n) => /Calendario/i.test(n)));
 });
 
 test('la mini guía también funciona para la novedad de Reportes', () => {

@@ -36,19 +36,50 @@ test('la respuesta queda ligada al usuario y se puede ver desde soporte', () => 
   const controller = read('backend', 'src', 'controllers', 'survey.controller.js');
   assert.match(controller, /user: req\.user\._id/);
   assert.match(controller, /surveyCompletedAt/);
+  // Una sola respuesta por usuario: se comprueba antes de crear y el índice
+  // único atrapa la condición de carrera.
+  assert.match(controller, /Survey\.exists\(\{ user: req\.user\._id \}\)/);
+  assert.match(controller, /status\(409\)/);
+  assert.match(controller, /error\.code === 11000/);
+  assert.match(controller, /Survey\.create\(/);
 
   const soporte = read('backend', 'src', 'controllers', 'soporte.controller.js');
   assert.match(soporte, /listarEncuestas/);
   assert.match(soporte, /eliminarEncuesta/);
   assert.match(soporte, /Survey\.aggregate/);
+  assert.match(soporte, /const listarEncuestasUsuarios = asyncHandler/);
+  assert.match(soporte, /const reiniciarEncuestaUsuario = asyncHandler/);
+  assert.match(soporte, /Survey\.deleteMany\(\{ user: user\._id \}\)/);
 
   const soporteRoutes = read('backend', 'src', 'routes', 'soporte.routes.js');
   assert.match(soporteRoutes, /router\.get\('\/encuestas'/);
   assert.match(soporteRoutes, /router\.delete\('\/encuestas\/:id'/);
+  assert.match(soporteRoutes, /router\.get\('\/encuestas\/usuarios'/);
+  assert.match(soporteRoutes, /router\.post\('\/encuestas\/usuarios\/:id\/reiniciar'/);
 
   const services = read('frontend', 'js', 'services', 'index.js');
   assert.match(services, /surveys: \{/);
   assert.match(services, /encuestas: \(params\)/);
+  assert.match(services, /encuestasUsuarios: \(params\)/);
+  assert.match(services, /reiniciarEncuestaUsuario: \(id\)/);
+});
+
+test('soporte controla la encuesta por usuario y relanza el aviso de versión', () => {
+  const html = read('frontend', 'soporte.html');
+  assert.match(html, /data-enc-view="usuarios"/);
+  assert.match(html, /id="encuestas-usuarios-container"/);
+  assert.match(html, /id="correo-relanzar-version"/);
+
+  const js = read('frontend', 'js', 'pages', 'soporte', 'soporte.js');
+  assert.match(js, /function renderEncuestasUsuarios\(/);
+  assert.match(js, /window\.API\.soporte\.reiniciarEncuestaUsuario/);
+  assert.match(js, /window\.API\.soporte\.notificarVersion/);
+
+  const services = read('frontend', 'js', 'services', 'index.js');
+  assert.match(services, /notificarVersion: \(\)/);
+
+  const soporteRoutes = read('backend', 'src', 'routes', 'soporte.routes.js');
+  assert.match(soporteRoutes, /router\.post\('\/version\/notificar'/);
 });
 
 test('el login y los módulos bloquean hasta responder la encuesta', () => {
@@ -105,7 +136,7 @@ test('el login muestra juntos los logos de INMOBLES y FV DIGITAL', () => {
 
 test('la versión publicada anuncia la encuesta y los reportes sin perder Calendario', () => {
   const version = JSON.parse(read('backend', 'version.json'));
-  assert.equal(version.version, '2.42');
+  assert.equal(version.version, '2.43');
   assert.ok(version.notes.some((note) => /encuesta/i.test(note)));
   assert.ok(version.notes.some((note) => /FV DIGITAL HMO/i.test(note)));
   assert.ok(version.notes.some((note) => /Calendario/i.test(note)));
@@ -113,6 +144,6 @@ test('la versión publicada anuncia la encuesta y los reportes sin perder Calend
   assert.equal(version.spotlight.steps.length, 3);
 
   const sw = read('frontend', 'sw.js');
-  assert.match(sw, /crm-inmob-v77/);
-  assert.match(sw, /VERSION = '2\.42'/);
+  assert.match(sw, /crm-inmob-v78/);
+  assert.match(sw, /VERSION = '2\.43'/);
 });

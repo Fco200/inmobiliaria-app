@@ -75,7 +75,10 @@ window.SoportePanel = (() => {
       cargarSuscriptores(subsFiltros.page);
       cargarHistorialCampanas();
     }
-    if (tab === 'encuestas') renderEncuestas();
+    if (tab === 'encuestas') {
+      if (encuestasVista === 'usuarios') renderEncuestasUsuarios();
+      else renderEncuestas();
+    }
     if (tab === 'correo') initCorreo();
   }
 
@@ -2585,6 +2588,173 @@ window.SoportePanel = (() => {
     if (recommend) recommend.addEventListener('change', () => { encuestasFiltros.recommend = recommend.value; encuestasFiltros.page = 1; renderEncuestas(); });
     if (satisfaction) satisfaction.addEventListener('change', () => { encuestasFiltros.satisfaction = satisfaction.value; encuestasFiltros.page = 1; renderEncuestas(); });
     if (refresh) refresh.addEventListener('click', () => renderEncuestas());
+
+    document.querySelectorAll('[data-enc-view]').forEach((btn) => {
+      btn.addEventListener('click', () => setEncuestasVista(btn.dataset.encView));
+    });
+    initEncuestasUsuarios();
+  }
+
+  // ── Control de la encuesta por usuario ────────────────────────────────────
+  // Cada usuario responde UNA sola vez. Esta vista muestra quién respondió,
+  // quién sigue pendiente y permite reiniciar la encuesta de una cuenta.
+  let encuestasVista = 'respuestas';
+  const encuestasUserFiltros = { q: '', status: '', page: 1 };
+  let encuestasUsersWired = false;
+
+  function encuestaUserBadge(status) {
+    if (status === 'answered') return '<span class="badge badge-on">Respondió</span>';
+    if (status === 'exempt') return '<span class="badge badge-off">Exento</span>';
+    return '<span class="badge badge-role">Pendiente</span>';
+  }
+
+  function renderEncuestasUserStats(stats) {
+    const box = document.getElementById('encuestas-user-stats');
+    if (!box) return;
+    const s = stats || {};
+    box.innerHTML = `
+      <div class="stat-card"><b>${Number(s.total) || 0}</b><span>Usuarios</span></div>
+      <div class="stat-card"><b>${Number(s.answered) || 0}</b><span>Respondieron</span></div>
+      <div class="stat-card"><b>${Number(s.pending) || 0}</b><span>Pendientes</span></div>
+      <div class="stat-card"><b>${Number(s.completionPct) || 0}%</b><span>Avance</span></div>`;
+  }
+
+  async function renderEncuestasUsuarios() {
+    const box = document.getElementById('encuestas-usuarios-container');
+    if (!box) return;
+    box.className = 'sp-loading';
+    box.innerHTML = '<span class="spinner"></span> Cargando usuarios…';
+    try {
+      const data = await window.API.soporte.encuestasUsuarios({
+        q: encuestasUserFiltros.q,
+        status: encuestasUserFiltros.status,
+        page: encuestasUserFiltros.page,
+        limit: 25,
+      });
+      const items = (data && Array.isArray(data.items)) ? data.items : [];
+      renderEncuestasUserStats(data && data.stats);
+      box.className = '';
+      if (!items.length) {
+        box.innerHTML = '<div class="sp-card"><div class="sp-empty">No hay usuarios que coincidan con el filtro.</div></div>';
+        return;
+      }
+
+      const total = Number(data.total) || 0;
+      const pages = Math.max(1, Number(data.pages) || 1);
+      const page = Math.max(1, Number(data.page) || 1);
+
+      box.innerHTML = `
+        <div class="sp-card sp-table-wrap">
+          <table class="mega-table">
+            <thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Respondió</th><th>Acción</th></tr></thead>
+            <tbody>
+              ${items.map((item) => {
+                const name = item.name || item.username || 'Usuario';
+                return `
+                <tr>
+                  <td><strong>${escapeHtml(name)}</strong>${item.username ? `<div style="font-size:11px;color:var(--text-muted);">@${escapeHtml(item.username)}</div>` : ''}</td>
+                  <td>${escapeHtml(item.email || '—')}</td>
+                  <td>${escapeHtml(item.roleName || item.roleCode || '—')}</td>
+                  <td>${encuestaUserBadge(item.status)}</td>
+                  <td>${item.answeredAt ? fmtDate(item.answeredAt) : '—'}</td>
+                  <td>${item.status === 'answered'
+                    ? `<button class="btn btn-danger btn-sm" type="button" data-enc-reset="${escapeHtml(item._id)}" data-enc-reset-name="${escapeHtml(name)}">Reiniciar encuesta</button>`
+                    : '<span style="color:var(--text-muted);font-size:12px;">Sin respuesta</span>'}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+          <div class="enc-pager">
+            <span>${total} usuario${total === 1 ? '' : 's'} · Página ${page} de ${pages}</span>
+            <span style="display:flex;gap:8px;">
+              <button class="btn btn-ghost btn-sm" type="button" data-enc-user-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>&#8592; Anterior</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-enc-user-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>Siguiente &#8594;</button>
+            </span>
+          </div>
+        </div>`;
+
+      box.querySelectorAll('[data-enc-user-page]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = Number(btn.dataset.encUserPage);
+          if (!Number.isFinite(next) || next < 1) return;
+          encuestasUserFiltros.page = next;
+          renderEncuestasUsuarios();
+          const main = document.getElementById('sp-main');
+          if (main) main.scrollTop = 0;
+        });
+      });
+
+      box.querySelectorAll('[data-enc-reset]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.encReset;
+          const name = btn.dataset.encResetName || 'este usuario';
+          if (!window.confirm(`¿Reiniciar la encuesta de ${name}? Su respuesta actual se eliminará y volverá a aparecerle al entrar.`)) return;
+          btn.disabled = true;
+          try {
+            const r = await window.API.soporte.reiniciarEncuestaUsuario(id);
+            showAlert(document.getElementById('encuestas-alert'), (r && r.message) || 'Encuesta reiniciada.', 'success');
+            renderEncuestasUsuarios();
+            renderEncuestas();
+          } catch (error) {
+            showAlert(document.getElementById('encuestas-alert'), error.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (error) {
+      box.className = '';
+      box.innerHTML = `<div class="sp-card"><div class="sp-empty">No se pudieron cargar los usuarios: ${escapeHtml(error.message)}</div></div>`;
+    }
+  }
+
+  function setEncuestasVista(view) {
+    encuestasVista = view === 'usuarios' ? 'usuarios' : 'respuestas';
+    document.querySelectorAll('[data-enc-view]').forEach((btn) => {
+      const active = btn.dataset.encView === encuestasVista;
+      btn.className = `btn ${active ? 'btn-gold' : 'btn-ghost'} btn-sm`;
+    });
+    const respFilters = document.getElementById('encuestas-vista-respuestas');
+    const userFilters = document.getElementById('encuestas-vista-usuarios');
+    const respBox = document.getElementById('encuestas-container');
+    const usersBox = document.getElementById('encuestas-usuarios-container');
+    if (respFilters) respFilters.style.display = encuestasVista === 'respuestas' ? '' : 'none';
+    if (userFilters) userFilters.style.display = encuestasVista === 'usuarios' ? '' : 'none';
+    if (respBox) respBox.style.display = encuestasVista === 'respuestas' ? '' : 'none';
+    if (usersBox) usersBox.style.display = encuestasVista === 'usuarios' ? '' : 'none';
+    if (encuestasVista === 'usuarios') renderEncuestasUsuarios();
+    else renderEncuestas();
+  }
+
+  function initEncuestasUsuarios() {
+    if (encuestasUsersWired) return;
+    encuestasUsersWired = true;
+    const search = document.getElementById('encuestas-user-search');
+    const status = document.getElementById('encuestas-user-status');
+    const refresh = document.getElementById('encuestas-user-refresh');
+    let timer = null;
+    if (search) {
+      search.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          encuestasUserFiltros.q = search.value.trim();
+          encuestasUserFiltros.page = 1;
+          renderEncuestasUsuarios();
+        }, 320);
+      });
+    }
+    if (status) {
+      status.addEventListener('change', () => {
+        encuestasUserFiltros.status = status.value;
+        encuestasUserFiltros.page = 1;
+        renderEncuestasUsuarios();
+      });
+    }
+    if (refresh) refresh.addEventListener('click', () => renderEncuestasUsuarios());
+
+    document.querySelectorAll('[data-enc-view]').forEach((btn) => {
+      const active = btn.dataset.encView === encuestasVista;
+      btn.className = `btn ${active ? 'btn-gold' : 'btn-ghost'} btn-sm`;
+    });
   }
 
   // ── Correo y actualizaciones ──────────────────────────────────────────────
@@ -2755,6 +2925,29 @@ window.SoportePanel = (() => {
           const subject = document.getElementById('camp-subject');
           if (subject) { subject.focus(); subject.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
         }, 120);
+      });
+    }
+
+    // Relanza el banner "nueva versión" y el push sin esperar a reiniciar el
+    // servidor (por ejemplo, justo después de publicar un bump de versión).
+    const relanzarVersion = document.getElementById('correo-relanzar-version');
+    if (relanzarVersion) {
+      relanzarVersion.addEventListener('click', async () => {
+        if (!window.confirm('¿Volver a lanzar el aviso de actualización? Llegará a todos los dispositivos suscritos y a las sesiones abiertas.')) return;
+        relanzarVersion.disabled = true;
+        setCorreoAlert('correo-version-alert', 'Enviando aviso de la nueva versión…', 'info');
+        try {
+          const result = await window.API.soporte.notificarVersion();
+          setCorreoAlert(
+            'correo-version-alert',
+            (result && result.message) || 'Aviso de actualización relanzado.',
+            'success'
+          );
+        } catch (error) {
+          setCorreoAlert('correo-version-alert', error.message, 'error');
+        } finally {
+          relanzarVersion.disabled = false;
+        }
       });
     }
 

@@ -51,10 +51,11 @@ async function pushToSubscribedUsers(payload) {
   return { sent, total, users: valid.length, configured: true };
 }
 
-async function notifyNewVersion({ io } = {}) {
+async function notifyNewVersion({ io, force } = {}) {
   try {
     // En desarrollo no se avisa a los dispositivos reales en cada reinicio.
-    if (!isProduction && String(process.env.VERSION_NOTICE_FORCE || '') !== '1') {
+    // El relanzamiento manual desde soporte (force) sí se permite.
+    if (!isProduction && !force && String(process.env.VERSION_NOTICE_FORCE || '') !== '1') {
       return { skipped: true, reason: 'development' };
     }
 
@@ -65,7 +66,7 @@ async function notifyNewVersion({ io } = {}) {
     }
 
     const previous = await Config.findOne({ key: CONFIG_KEY }).lean();
-    if (previous && String(previous.value) === version) {
+    if (!force && previous && String(previous.value) === version) {
       return { skipped: true, reason: 'ya-notificada', version };
     }
 

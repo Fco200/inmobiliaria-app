@@ -55,6 +55,9 @@ const {
   reenviarBienvenida,
   listarEncuestas,
   eliminarEncuesta,
+  listarEncuestasUsuarios,
+  reiniciarEncuestaUsuario,
+  reenviarAvisoVersion,
 } = require('../controllers/soporte.controller');
 
 const router = Router();
@@ -148,7 +151,12 @@ router.delete('/newsletter/:id', requireSoporte, eliminarSuscriptor);
 
 // Encuestas de satisfacción FV DIGITAL HMO.
 router.get('/encuestas', requireSoporte, listarEncuestas);
+router.get('/encuestas/usuarios', requireSoporte, listarEncuestasUsuarios);
+router.post('/encuestas/usuarios/:id/reiniciar', requireSoporte, reiniciarEncuestaUsuario);
 router.delete('/encuestas/:id', requireSoporte, eliminarEncuesta);
+
+// Relanza el aviso de nueva versión (push + aviso dentro de la app).
+router.post('/version/notificar', requireSoporte, reenviarAvisoVersion);
 
 // Correo saliente: configurar proveedor HTTPS y probarlo desde el panel.
 // Así el correo de producción no depende de editar variables en Render.

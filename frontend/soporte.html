@@ -752,43 +752,73 @@
         <div id="encuestas-stats" class="stat-cards"></div>
 
         <div class="sp-card">
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-            <div class="fgroup" style="flex:1 1 220px;">
-              <label for="encuestas-search">Buscar</label>
-              <input id="encuestas-search" type="text" placeholder="Nombre, usuario, correo u opinión…" />
-            </div>
-            <div class="fgroup" style="min-width:140px;">
-              <label for="encuestas-role">Rol</label>
-              <select id="encuestas-role">
-                <option value="">Todos</option>
-              </select>
-            </div>
-            <div class="fgroup" style="min-width:150px;">
-              <label for="encuestas-recommend">Recomendación</label>
-              <select id="encuestas-recommend">
-                <option value="">Todas</option>
-                <option value="si">Sí la recomienda</option>
-                <option value="tal_vez">Tal vez</option>
-                <option value="no">No la recomienda</option>
-              </select>
-            </div>
-            <div class="fgroup" style="min-width:130px;">
-              <label for="encuestas-satisfaction">Satisfacción</label>
-              <select id="encuestas-satisfaction">
-                <option value="">Todas</option>
-                <option value="5">5 · Excelente</option>
-                <option value="4">4 · Bien</option>
-                <option value="3">3 · Regular</option>
-                <option value="2">2 · Mal</option>
-                <option value="1">1 · Muy mal</option>
-              </select>
-            </div>
-            <button class="btn btn-gold btn-sm" id="encuestas-refresh" type="button">&#8635; Actualizar</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button class="btn btn-gold btn-sm" type="button" data-enc-view="respuestas">Respuestas</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-enc-view="usuarios">Control por usuario</button>
           </div>
+
+          <div id="encuestas-vista-respuestas">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+              <div class="fgroup" style="flex:1 1 220px;">
+                <label for="encuestas-search">Buscar</label>
+                <input id="encuestas-search" type="text" placeholder="Nombre, usuario, correo u opinión…" />
+              </div>
+              <div class="fgroup" style="min-width:140px;">
+                <label for="encuestas-role">Rol</label>
+                <select id="encuestas-role">
+                  <option value="">Todos</option>
+                </select>
+              </div>
+              <div class="fgroup" style="min-width:150px;">
+                <label for="encuestas-recommend">Recomendación</label>
+                <select id="encuestas-recommend">
+                  <option value="">Todas</option>
+                  <option value="si">Sí la recomienda</option>
+                  <option value="tal_vez">Tal vez</option>
+                  <option value="no">No la recomienda</option>
+                </select>
+              </div>
+              <div class="fgroup" style="min-width:130px;">
+                <label for="encuestas-satisfaction">Satisfacción</label>
+                <select id="encuestas-satisfaction">
+                  <option value="">Todas</option>
+                  <option value="5">5 · Excelente</option>
+                  <option value="4">4 · Bien</option>
+                  <option value="3">3 · Regular</option>
+                  <option value="2">2 · Mal</option>
+                  <option value="1">1 · Muy mal</option>
+                </select>
+              </div>
+              <button class="btn btn-gold btn-sm" id="encuestas-refresh" type="button">&#8635; Actualizar</button>
+            </div>
+          </div>
+
+          <div id="encuestas-vista-usuarios" style="display:none;">
+            <p style="color:var(--text-muted);font-size:12px;margin:0 0 12px;">Cada usuario puede responder la encuesta <b>una sola vez</b>. Aquí ves quién ya respondió, quién falta y puedes reiniciar su encuesta para que vuelva a aparecerle.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+              <div class="fgroup" style="flex:1 1 240px;">
+                <label for="encuestas-user-search">Buscar usuario</label>
+                <input id="encuestas-user-search" type="text" placeholder="Nombre, usuario o correo…" />
+              </div>
+              <div class="fgroup" style="min-width:170px;">
+                <label for="encuestas-user-status">Estado</label>
+                <select id="encuestas-user-status">
+                  <option value="">Todos</option>
+                  <option value="answered">Respondió</option>
+                  <option value="pending">Pendiente</option>
+                  <option value="exempt">Exento (soporte)</option>
+                </select>
+              </div>
+              <button class="btn btn-gold btn-sm" id="encuestas-user-refresh" type="button">&#8635; Actualizar</button>
+            </div>
+            <div id="encuestas-user-stats" class="stat-cards" style="margin-top:14px;"></div>
+          </div>
+
           <div id="encuestas-alert" class="alert" style="margin-top:12px;"></div>
         </div>
 
         <div id="encuestas-container" class="sp-loading"><span class="spinner"></span> Cargando encuestas…</div>
+        <div id="encuestas-usuarios-container" style="display:none;"></div>
       </section>
 
       <!-- --- Correo y actualizaciones --- -->
@@ -859,6 +889,13 @@
           <h3 style="margin-bottom:6px;color:var(--gold);">&#128227; Enviar una actualización</h3>
           <p style="color:var(--text-muted);font-size:12px;margin:0 0 12px;">Escribe el asunto y el contenido en el formulario de la pestaña <b>Suscriptores</b>. Puedes enviarlo a suscriptores, usuarios del CRM, clientes o a todos (sin duplicados).</p>
           <button class="btn btn-gold" id="correo-ir-campana" type="button">Ir al formulario de actualizaciones</button>
+        </div>
+
+        <div class="sp-card">
+          <h3 style="margin-bottom:6px;color:var(--gold);">&#128276; Aviso de nueva versión dentro de la app</h3>
+          <p style="color:var(--text-muted);font-size:12px;margin:0 0 12px;">Vuelve a lanzar el aviso de la versión publicada: llega como notificación push a los dispositivos suscritos y como banner a las sesiones abiertas. No envía correo.</p>
+          <button class="btn btn-gold" id="correo-relanzar-version" type="button">&#128276; Volver a lanzar el aviso de actualización</button>
+          <div id="correo-version-alert" class="alert" style="margin-top:12px;"></div>
         </div>
       </section>
 

@@ -32,9 +32,20 @@ const status = asyncHandler(async (req, res) => {
   });
 });
 
-// POST /api/surveys — guarda (o actualiza) la respuesta del usuario actual.
+// POST /api/surveys — guarda la respuesta del usuario actual UNA SOLA VEZ.
+// Si ya existe una respuesta (o el usuario ya quedó marcado como encuestado) se
+// rechaza con 409; el índice único de `Survey.user` evita duplicados incluso si
+// llegan dos envíos simultáneos.
 const create = asyncHandler(async (req, res) => {
   const body = req.body || {};
+  const already = await Survey.exists({ user: req.user._id });
+  if (already || req.user.surveyCompletedAt) {
+    return res.status(409).json({
+      success: false,
+      message: 'Ya registraste esta encuesta. Cada usuario puede responderla una sola vez.',
+      data: { completed: true },
+    });
+  }
 
   const satisfaction = Number(body.satisfaction);
   const rating = Number(body.rating);
@@ -68,32 +79,36 @@ const create = asyncHandler(async (req, res) => {
   const roles = roleInfo(req.user);
   const now = new Date();
 
-  const survey = await Survey.findOneAndUpdate(
-    { user: req.user._id },
-    {
-      $set: {
-        userName: req.user.name || '',
-        userEmail: req.user.email || '',
-        username: req.user.username || '',
-        roleCode: roles.code,
-        roleName: roles.name,
-        satisfaction,
-        rating,
-        improvementAreas: areas,
-        suggestions,
-        recommend,
-        opinion,
-      },
-      $setOnInsert: { user: req.user._id },
-    },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-  );
+  let survey;
+  try {
+    survey = await Survey.create({
+      user: req.user._id,
+      userName: req.user.name || '',
+      userEmail: req.user.email || '',
+      username: req.user.username || '',
+      roleCode: roles.code,
+      roleName: roles.name,
+      satisfaction,
+      rating,
+      improvementAreas: areas,
+      suggestions,
+      recommend,
+      opinion,
+    });
+  } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Ya registraste esta encuesta. Cada usuario puede responderla una sola vez.',
+        data: { completed: true },
+      });
+    }
+    throw error;
+  }
 
   // Se marca en el usuario para que el bloqueo del frontend desaparezca en la
   // siguiente carga sin depender de una consulta extra.
-  if (!req.user.surveyCompletedAt) {
-    await User.updateOne({ _id: req.user._id }, { $set: { surveyCompletedAt: now } });
-  }
+  await User.updateOne({ _id: req.user._id }, { $set: { surveyCompletedAt: now } });
 
   await logActivity({
     entityType: 'Survey',

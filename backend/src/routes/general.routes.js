@@ -52,6 +52,7 @@ activityRouter.delete('/all', activityController.clearMine);
 
 reportRouter.get('/management', reportController.management);
 reportRouter.get('/management/export', reportController.managementCsv);
+reportRouter.get('/management/export-excel', reportController.managementXlsx);
 
 interactionRouter.get('/', interactionController.list);
 interactionRouter.post('/', interactionController.create);

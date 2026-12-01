@@ -68,6 +68,20 @@ window.Pages.dashboard = {
             <div style="width:110px;text-align:right;font-size:13px;">${Format.currency(a.value)} <small class="text-muted">(${a.count})</small></div>
           </div>`).join('');
 
+        // Tickets: monto pendiente por asesor y total del equipo (no solo conteo).
+        const ticketInfo = exec.tickets || { byAdvisor: [], team: {} };
+        const ticketTeam = ticketInfo.team || {};
+        const ticketMax = Math.max.apply(null, (ticketInfo.byAdvisor || [])
+          .map((t) => Number(t.pendingAmount) || 0).concat([1]));
+        const ticketRows = (ticketInfo.byAdvisor || []).map((t) => `
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+            <div style="width:150px;font-size:13px;font-weight:600;">${t.user ? UI.escapeHtml(t.user.name) : 'Asesor'}</div>
+            <div style="flex:1;"><div class="progress"><div class="progress-bar" style="width:${Math.max(2, (Number(t.pendingAmount) / ticketMax) * 100)}%;"></div></div></div>
+            <div style="width:150px;text-align:right;font-size:13px;">
+              ${Format.currency(t.pendingAmount)} <small class="text-muted">(${t.pendingCount || 0})</small>
+            </div>
+          </div>`).join('');
+
         return `
           <div class="grid grid-2 mt-2">
             <div class="card">
@@ -88,6 +102,16 @@ window.Pages.dashboard = {
           <div class="card mt-2">
             <h3 style="margin-top:0;">&#127942;&nbsp; Mejores asesores del año</h3>
             ${advisors || '<p class="text-muted">Sin cierres registrados este año.</p>'}
+          </div>
+          <div class="card mt-2">
+            <h3 style="margin-top:0;">&#128179;&nbsp; Tickets por cobrar (equipo)</h3>
+            <div class="grid grid-3">
+              <div class="stat-card" style="padding:10px 0;"><div class="stat-label">Total por cobrar</div><div class="stat-value">${Format.currency(ticketTeam.pendingAmount || exec.ticketsPendingAmount || 0)}</div></div>
+              <div class="stat-card" style="padding:10px 0;"><div class="stat-label">Generado</div><div class="stat-value">${Format.currency(ticketTeam.generatedAmount || 0)}</div></div>
+              <div class="stat-card" style="padding:10px 0;"><div class="stat-label">Cobrado</div><div class="stat-value">${Format.currency(ticketTeam.collectedAmount || 0)}</div></div>
+            </div>
+            <h3 style="margin-top:16px;font-size:15px;">Concentrado por asesor</h3>
+            ${ticketRows || '<p class="text-muted">No hay tickets pendientes por cobrar.</p>'}
           </div>
         `;
       }
@@ -116,11 +140,11 @@ window.Pages.dashboard = {
           ${stat('Tickets cobrados', Format.currency(c.ticketsCollected))}
         </div>
         <div class="grid grid-4 mt-1">
-          ${stat('Tickets por cobrar', c.ticketsPorCobrar || 0, `Monto: ${Format.currency(c.ticketsGenerated - c.ticketsCollected || 0)}`)}
+          ${stat('Tickets por cobrar', Format.currency(c.ticketsPendingAmount ?? c.ticketsNegotiating ?? 0), `${c.ticketsPorCobrar || 0} tickets pendientes`)}
           ${stat('Total de tickets', c.ticketsTotal || 0, `Generados: ${Format.currency(c.ticketsGenerated || 0)}`)}
         </div>
         <div class="grid grid-4 mt-1">
-          ${stat('En negociación', c.businessesNegotiation || 0, `Tickets en negociación: ${Format.currency(c.ticketsNegotiating || 0)}`)}
+          ${stat('En negociación', c.businessesNegotiation || 0, `Saldo de tickets: ${Format.currency(c.ticketsPendingAmount ?? c.ticketsNegotiating ?? 0)}`)}
           ${stat('En promesa', c.businessesPromesa || 0)}
           ${stat('Metas activas', c.activeGoals || 0)}
           ${stat('Avisos sin leer', c.notificationsUnread || 0)}

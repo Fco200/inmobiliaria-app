@@ -4,7 +4,7 @@ const asyncHandler = require('../middlewares/asyncHandler');
 const { isCustomRole, hasPermission } = require('../utils/scope');
 const { Inventory, Property } = require('../models');
 const { logActivity } = require('../services/log.service');
-const { notifyInterestedClients } = require('./property.controller');
+const { notifyInterestedClients, notifyTeamPublished } = require('./property.controller');
 
 function isBoss(user) {
   return ['admin', 'direccion', 'gerencia', 'superadmin'].includes(user.role && user.role.code);
@@ -79,7 +79,7 @@ const list = asyncHandler(async (req, res) => {
 // (los jefes la administran; el equipo la consulta) con filtros por asesor,
 // tipo, operación, estado y rango de precio.
 const PROPERTY_TYPE_VALUES = ['casa', 'departamento', 'local', 'bodega', 'rancho', 'terreno', 'playa', 'otro'];
-const PROPERTY_STATUS_VALUES = ['disponible', 'en_proceso', 'apartada', 'vendida', 'rentada', 'inactiva'];
+const PROPERTY_STATUS_VALUES = ['disponible', 'en_proceso', 'apartada', 'vendida', 'rentada', 'inactiva', 'concluida'];
 const PROPERTY_PAYMENT_VALUES = ['contado', 'infonavit', 'banco', 'fovissste', 'todos', 'otro'];
 
 function toList(value) {
@@ -270,6 +270,9 @@ const uploadProperty = asyncHandler(async (req, res) => {
 
   const notified = isPublished ? await notifyInterestedClients(property, req.user._id) : 0;
 
+  // Aviso interno + push a todo el equipo activo (sin bloquear la respuesta).
+  if (isPublished) notifyTeamPublished(property, req.user._id).catch(() => {});
+
   await inventory.populate('property');
   await inventory.populate('assignedAgent');
 
@@ -386,6 +389,7 @@ const togglePublish = asyncHandler(async (req, res) => {
   if (!inventory) return res.status(404).json({ success: false, message: 'Registro no encontrado' });
 
   const isPublished = req.body.isPublished === true;
+  const previousPublished = Boolean(inventory.isPublished);
 
   // Publicar/despublicar: administración/gerencia siempre; el asesor asignado
   // y el responsable de la propiedad también (el botón "Despublicar" se muestra
@@ -404,6 +408,14 @@ const togglePublish = asyncHandler(async (req, res) => {
   await inventory.save();
 
   await Property.findByIdAndUpdate(inventory.property._id, { isPublished });
+  // El documento poblado conserva el valor anterior; se sincroniza para que el
+  // helper de avisos vea la propiedad ya publicada y para devolver datos frescos.
+  if (inventory.property) inventory.property.isPublished = isPublished;
+
+  // Solo al pasar de privada a publicada: avisa al equipo activo.
+  if (isPublished && !previousPublished) {
+    notifyTeamPublished(inventory.property, req.user._id).catch(() => {});
+  }
 
   await logActivity({
     entityType: 'Inventory',

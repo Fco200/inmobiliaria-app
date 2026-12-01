@@ -27,6 +27,8 @@ const {
   Property,
   Document,
   Ticket,
+  Role,
+  User,
 } = require('../models');
 const { logActivity, logAudit } = require('../services/log.service');
 const { ensure, emitToUsers } = require('../services/notification.service');
@@ -195,8 +197,48 @@ function participantesDelNegocio(business) {
   return Array.from(new Set(ids));
 }
 
-async function avisarParticipantes(business, actorId, { type, key, title, message }, userIds = null) {
-  const ids = (userIds || participantesDelNegocio(business)).filter((id) => id !== String(actorId || ''));
+// Escrituración opera TODOS los negocios por rol (scope.isBusinessStaff), pero
+// no existe como campo del negocio: se agrega a los avisos por su rol, sin
+// incluir a Gerencia, Dirección, Asistencia ni al resto del equipo. La lista se
+// cachea 60 s porque es la misma para todos los negocios.
+const AVISO_ROLES_EXTRA = ['escrituracion'];
+const ROLE_CACHE_MS = 60 * 1000;
+let avisoRolesCache = { at: 0, ids: [] };
+
+async function usuariosRolAvisoNegocio() {
+  const now = Date.now();
+  if (now - avisoRolesCache.at < ROLE_CACHE_MS) return avisoRolesCache.ids;
+  try {
+    const roles = await Role.find({ code: { $in: AVISO_ROLES_EXTRA }, status: 'activo' })
+      .select('_id')
+      .lean();
+    if (!roles.length) {
+      avisoRolesCache = { at: now, ids: [] };
+      return [];
+    }
+    const users = await User.find({
+      role: { $in: roles.map((r) => r._id) },
+      status: 'activo',
+    }).select('_id').lean();
+    const ids = users.map((u) => String(u._id));
+    avisoRolesCache = { at: now, ids };
+    return ids;
+  } catch (error) {
+    // Un fallo al consultar roles no debe impedir avisar a los asesores.
+    return avisoRolesCache.ids || [];
+  }
+}
+
+async function destinatariosAvisosNegocio(business, userIds = null, { incluirRol = true } = {}) {
+  const base = (userIds || participantesDelNegocio(business)).map(String);
+  if (!incluirRol) return Array.from(new Set(base));
+  const ids = await usuariosRolAvisoNegocio();
+  return Array.from(new Set([...base, ...ids]));
+}
+
+async function avisarParticipantes(business, actorId, { type, key, title, message }, userIds = null, { incluirRol = true } = {}) {
+  const ids = (await destinatariosAvisosNegocio(business, userIds, { incluirRol }))
+    .filter((id) => id !== String(actorId || ''));
   await Promise.all(ids.map((userId) => ensure({
     type,
     key,
@@ -205,6 +247,12 @@ async function avisarParticipantes(business, actorId, { type, key, title, messag
     userId,
     data: { entityId: business._id },
   }).catch(() => {})));
+}
+
+// Resumen corto del texto de una nota para el mensaje de la notificación.
+function resumenNota(text, max = 160) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
 // Sincroniza los alias solicitados por la inmobiliaria con los campos
@@ -338,7 +386,7 @@ async function registrarEtapa(business, stage, { note = '', user = null, status 
   });
 }
 
-async function crearNota(business, req, text, stage) {
+async function crearNota(business, req, text, stage, { notify = true } = {}) {
   const note = await BusinessNote.create({
     business: business._id,
     stage: stage || normalizeStage(business.currentStage),
@@ -347,12 +395,24 @@ async function crearNota(business, req, text, stage) {
     readBy: [req.user._id],
   });
   await note.populate('createdBy', 'name username');
-  // Aviso en vivo a los participantes del negocio (sin el autor de la nota).
+  // Aviso en vivo a los participantes del negocio y a Escritura­ción (sin el
+  // autor de la nota). La notificación de campana/push va aparte, abajo.
   emitToUsers(
-    participantesDelNegocio(business).filter((id) => id !== String(req.user._id)),
+    (await destinatariosAvisosNegocio(business)).filter((id) => id !== String(req.user._id)),
     'business-note',
     { businessId: String(business._id), noteId: String(note._id), by: (note.createdBy && note.createdBy.name) || '', createdAt: note.createdAt }
   );
+  // Notificación real (campana + push) solo para captador, cerrador y socios.
+  // El cambio de etapa ya avisa con "cambio_etapa", por eso allí se omite.
+  if (notify) {
+    const autor = (note.createdBy && (note.createdBy.name || note.createdBy.username)) || 'Un asesor';
+    avisarParticipantes(business, req.user._id, {
+      type: 'negocio_nota',
+      key: `business-note-${note._id}`,
+      title: 'Nueva nota en la bitácora',
+      message: `${autor} agregó una nota al negocio "${business.name}": ${resumenNota(text)}`,
+    }).catch(() => {});
+  }
   return note;
 }
 
@@ -401,6 +461,29 @@ function calcularReparto({
   if (!ids.length) return [];
   const share = ids.length === 2 && !captadorExterno && !partnerExterno ? 50 : 100;
   return ids.map((user) => ({ user, share }));
+}
+
+// El formulario garantiza que cada asesor sea interno O externo, pero la API
+// directa o los datos antiguos pueden traer ambos campos llenos. Se normaliza
+// antes de repartir para que el 50/50 solo se aplique con dos internos reales.
+function normalizarAsesoresTicket(target) {
+  const captadorExterno = String(target.captadorExternalName || '').trim();
+  const cerradorExterno = String(target.partnerAdvisorName || '').trim();
+  if (captadorExterno) {
+    target.captadorExternalName = captadorExterno;
+    target.mainAdvisor = null;
+    target.asesor_captador_id = null;
+  } else if (target.mainAdvisor || target.asesor_captador_id) {
+    target.captadorExternalName = '';
+  }
+  if (cerradorExterno) {
+    target.partnerAdvisorName = cerradorExterno;
+    target.partnerAdvisor = null;
+    target.asesor_cliente_id = null;
+  } else if (target.partnerAdvisor || target.asesor_cliente_id) {
+    target.partnerAdvisorName = '';
+  }
+  return target;
 }
 
 // Aplica el reparto y la comisión (= valor ticket) sobre el bloque `closing`.
@@ -489,6 +572,7 @@ const create = asyncHandler(async (req, res) => {
     body.partnerAdvisor = null;
   }
   syncBusinessAliases(body);
+  normalizarAsesoresTicket(body);
 
   // El vendedor sale del propietario de la propiedad si no se eligió uno.
   await completarVendedorDesdePropiedad(body);
@@ -561,6 +645,7 @@ const update = asyncHandler(async (req, res) => {
     body.partnerAdvisor = null;
   }
   syncBusinessAliases(body);
+  normalizarAsesoresTicket(body);
 
   // Negocios antiguos: al editarlos se les completa la operación desde la
   // propiedad si aún no la tenían guardada.
@@ -660,7 +745,7 @@ const update = asyncHandler(async (req, res) => {
       key: `business-assign-${business._id}-${Date.now()}`,
       title: 'Negocio asignado',
       message: `Te asignaron al negocio "${business.name}".`,
-    }, asesoresNuevos).catch(() => {});
+    }, asesoresNuevos, { incluirRol: false }).catch(() => {});
   }
 
   Object.entries(changed).forEach(([field, values]) => {
@@ -797,8 +882,9 @@ const changeStage = asyncHandler(async (req, res) => {
     status: business.status === 'activo' ? 'en_proceso' : 'completada',
   });
 
-  // La nota del cambio de etapa también queda en la bitácora visible.
-  await crearNota(business, req, note, stage).catch(() => {});
+  // La nota del cambio de etapa también queda en la bitácora visible, pero
+  // sin notificación de bitácora: ese evento ya avisa como "cambio_etapa".
+  await crearNota(business, req, note, stage, { notify: false }).catch(() => {});
 
   await sincronizarPropiedad(business, previousStatus).catch(() => {});
 
@@ -903,10 +989,17 @@ const updateNote = asyncHandler(async (req, res) => {
   await note.save();
   await note.populate('createdBy', 'name username');
   emitToUsers(
-    participantesDelNegocio(business).filter((id) => id !== String(req.user._id)),
+    (await destinatariosAvisosNegocio(business)).filter((id) => id !== String(req.user._id)),
     'business-note-changed',
     { businessId: String(business._id), noteId: String(note._id), action: 'updated' }
   );
+  // Notificación real de la bitácora solo a los involucrados (sin el editor).
+  avisarParticipantes(business, req.user._id, {
+    type: 'negocio_nota',
+    key: `business-note-updated-${note._id}-${Date.now()}`,
+    title: 'Nota de bitácora actualizada',
+    message: `Se actualizó una nota del negocio "${business.name}": ${resumenNota(text)}`,
+  }).catch(() => {});
   await logActivity({
     entityType: 'Business',
     entityId: business._id,
@@ -931,7 +1024,7 @@ const removeNote = asyncHandler(async (req, res) => {
   }
   await note.deleteOne();
   emitToUsers(
-    participantesDelNegocio(business).filter((id) => id !== String(req.user._id)),
+    (await destinatariosAvisosNegocio(business)).filter((id) => id !== String(req.user._id)),
     'business-note-changed',
     { businessId: String(business._id), noteId: String(note._id), action: 'deleted' }
   );

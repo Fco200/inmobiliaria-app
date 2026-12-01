@@ -7,7 +7,8 @@ const buildCrud = require('../utils/crud');
 const {
   isPropertyStaff, PROPERTY_WIDE_ROLES, canAssignAdvisors, soloCampos,
 } = require('../utils/scope');
-const { Property, Inventory, Client, Notification, Newsletter } = require('../models');
+const { Property, Inventory, Client, Notification, Newsletter, User } = require('../models');
+const { ensureMany } = require('../services/notification.service');
 const { logActivity } = require('../services/log.service');
 const { sendMail, mailNewProperty, mailPropertyPublishedToAdvisor } = require('../services/mail.service');
 const { migratePropertyFolios } = require('../services/migration.service');
@@ -247,6 +248,49 @@ async function notifyInterestedClients(property, excludeUserId) {
   }
 }
 
+// Avisa a TODO el equipo activo (excepto quien publica) que una propiedad ya
+// está disponible en el inventario general. Cada usuario recibe su aviso
+// interno y, por el hook del modelo Notification, su push nativo al celular.
+// Se procesa por lotes para no saturar el pool de MongoDB con equipos grandes.
+async function notifyTeamPublished(property, excludeUserId) {
+  if (!property || !property.isPublished) return 0;
+  try {
+    const filter = { status: { $ne: 'inactivo' } };
+    if (excludeUserId) filter._id = { $ne: excludeUserId };
+    const users = await User.find(filter).select('_id').lean();
+    if (!users.length) return 0;
+
+    const place = [property.zone, property.city].filter(Boolean).join(', ') || 'sin ubicación';
+    const price = Number(property.price) || 0;
+    const priceText = price ? `$${price.toLocaleString('es-MX')}` : 'a definir';
+    const tipo = property.type ? String(property.type).replace(/_/g, ' ') : 'propiedad';
+    // La clave incluye el instante de publicación: si la propiedad se
+    // despublica y se vuelve a compartir, el equipo recibe el aviso de nuevo.
+    const key = `propiedad-publicada-${property._id}-${Date.now()}`;
+    const item = {
+      type: 'propiedad_publicada',
+      key,
+      title: 'Nueva propiedad disponible',
+      message: `Se publicó una ${tipo} en ${place} por ${priceText}.`,
+      data: { entityId: property._id, propertyId: property._id, price },
+    };
+
+    const BATCH_SIZE = 10;
+    let notified = 0;
+    for (let i = 0; i < users.length; i += BATCH_SIZE) {
+      const batch = users.slice(i, i + BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map((u) => ensureMany(u._id, [item]).catch(() => []))
+      );
+      notified += results.filter((docs) => docs && docs.length).length;
+    }
+    return notified;
+  } catch (error) {
+    console.error('[Notificaciones] Error al avisar al equipo de la propiedad publicada:', error.message);
+    return 0;
+  }
+}
+
 // Avisa por correo a todos los suscriptores del newsletter cuando se publica
 // una propiedad nueva. El envío no bloquea la operación si falla.
 async function notifyNewsletter(property) {
@@ -395,6 +439,7 @@ const create = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: property });
 
   runInBackground('avisos de propiedad creada', async () => {
+    if (property.isPublished) await notifyTeamPublished(property, req.user._id);
     await notifyInterestedClients(property, req.user._id);
     await notifyNewsletter(property);
     if (property.isPublished) await notifyAdvisorPublished(property, 0);
@@ -486,6 +531,7 @@ const update = asyncHandler(async (req, res) => {
   // sin retrasar la respuesta (el envío de correos puede tardar varios segundos).
   if (justPublished) {
     runInBackground('avisos de publicación', async () => {
+      await notifyTeamPublished(property, req.user._id);
       const interesados = await notifyInterestedClients(property, req.user._id);
       await notifyNewsletter(property);
       await notifyAdvisorPublished(property, interesados);
@@ -570,6 +616,7 @@ const togglePublish = asyncHandler(async (req, res) => {
   // El newsletter y el correo al asesor se envían después de responder.
   if (justPublished) {
     runInBackground('avisos de publicación', async () => {
+      await notifyTeamPublished(property, req.user._id);
       await notifyNewsletter(property);
       await notifyAdvisorPublished(property, notified);
     });
@@ -704,5 +751,6 @@ module.exports = {
   market,
   uploadPhotos,
   notifyInterestedClients,
+  notifyTeamPublished,
   normalizeFolios,
 };

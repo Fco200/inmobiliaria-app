@@ -28,6 +28,7 @@ const meetingRoutes = require('./meeting.routes');
 const pushRoutes = require('./push.routes');
 const newsletterRoutes = require('./newsletter.routes');
 const appraisalRoutes = require('./appraisal.routes');
+const surveyRoutes = require('./survey.routes');
 const router = Router();
 
 router.get('/', (req, res) => {
@@ -68,6 +69,7 @@ router.get('/', (req, res) => {
       '/api/meetings',
       '/api/push',
       '/api/newsletter',
+      '/api/surveys',
       '/api/health',
     ],
   });
@@ -107,5 +109,6 @@ router.use('/calendar', calendarRoutes);
 router.use('/meetings', meetingRoutes);
 router.use('/push', pushRoutes);
 router.use('/newsletter', newsletterRoutes);
+router.use('/surveys', surveyRoutes);
 
 module.exports = router;

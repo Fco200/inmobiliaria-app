@@ -85,6 +85,8 @@ function buildUserResponse(user) {
     joinedAt: user.joinedAt,
     lastLoginAt: user.lastLoginAt,
     hasCompletedOnboarding: user.hasCompletedOnboarding || false,
+    surveyCompleted: Boolean(user.surveyCompletedAt),
+    surveyCompletedAt: user.surveyCompletedAt || null,
   };
 }
 

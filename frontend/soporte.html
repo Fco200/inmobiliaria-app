@@ -267,6 +267,56 @@
     .guia-list li b { display: block; color: var(--text); font-size: 13px; margin-bottom: 3px; }
     .guia-list li span { color: var(--text-muted); font-size: 12px; line-height: 1.55; }
 
+    /* -- Encuestas de satisfacción FV DIGITAL HMO -- */
+    .enc-list { display: grid; gap: 14px; }
+    .enc-card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; overflow: hidden;
+    }
+    .enc-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .enc-avatar {
+      width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+      display: grid; place-items: center; font-weight: 800; font-size: 16px;
+      color: #14100c; background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+    }
+    .enc-ident { flex: 1 1 200px; min-width: 0; }
+    .enc-ident b { display: block; font-size: 14px; color: var(--text); }
+    .enc-ident span { display: block; font-size: 11px; color: var(--text-muted); word-break: break-word; }
+    .enc-date { margin-left: auto; font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+    .enc-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .enc-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(212,175,55,0.12); color: var(--gold);
+    }
+    .enc-pill.ok { background: rgba(109,189,106,0.14); color: var(--success); }
+    .enc-pill.warn { background: rgba(224,169,58,0.16); color: var(--warning); }
+    .enc-pill.bad { background: rgba(224,83,61,0.16); color: var(--danger); }
+    .enc-pill.mute { background: rgba(168,159,143,0.14); color: var(--text-muted); }
+    .enc-body { margin-top: 12px; display: grid; gap: 10px; }
+    .enc-block {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 13px;
+    }
+    .enc-block h4 {
+      margin: 0 0 5px; font-size: 10px; font-weight: 700; color: var(--gold);
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    .enc-block p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+    .enc-block p.muted { color: var(--text-muted); font-style: italic; }
+    .enc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .enc-chips span {
+      background: rgba(212,175,55,0.1); color: var(--gold);
+      border: 1px solid rgba(212,175,55,0.25); border-radius: 999px;
+      padding: 3px 9px; font-size: 11px;
+    }
+    .enc-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .enc-pager {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap; margin-top: 14px;
+      color: var(--text-muted); font-size: 12px;
+    }
+
     @media (max-width: 768px) {
       .sp-body { flex-direction: column; }
       .sp-side { width: 100%; flex-direction: row; overflow-x: auto; padding: 10px; border-right: none; border-bottom: 1px solid var(--border); }
@@ -288,6 +338,11 @@
       .guia-grid { grid-template-columns: 1fr; }
       .sp-chat-msgs { max-height: 50vh; }
       .log-row { flex-wrap: wrap; }
+      .enc-date { margin-left: 0; flex: 1 1 100%; }
+      .enc-head { gap: 10px; }
+      .enc-body { gap: 8px; }
+      #pane-encuestas .fgroup { flex: 1 1 100% !important; min-width: 0 !important; }
+      #pane-encuestas .btn { width: 100%; }
     }
     @media (max-width: 480px) {
       .sp-pane-title { font-size: 18px; }
@@ -299,6 +354,10 @@
       .sp-outline-btn { padding: 6px 8px; font-size: 11px; }
       .sp-back-text { display: none; }
       .sp-brand b { font-size: 13px; }
+      .enc-card { padding: 13px; }
+      .enc-avatar { width: 36px; height: 36px; font-size: 14px; }
+      .enc-pager { flex-direction: column; align-items: stretch; }
+      .enc-pager .btn { width: 100%; }
     }
   </style>
 </head>
@@ -327,6 +386,7 @@
       <button class="sp-tab" data-tab="anuncios"><span class="ico">&#128227;</span> Avisos</button>
       <button class="sp-tab" data-tab="solicitudes"><span class="ico">&#128229;</span> Solicitudes</button>
       <button class="sp-tab" data-tab="suscriptores"><span class="ico">&#128231;</span> Suscriptores</button>
+      <button class="sp-tab" data-tab="encuestas"><span class="ico">&#128221;</span> Encuestas</button>
       <button class="sp-tab" data-tab="correo"><span class="ico">&#9993;&#65039;</span> Correo</button>
       <button class="sp-tab" data-tab="chat"><span class="ico">&#128172;</span> Chat Interno</button>
       <button class="sp-tab" data-tab="herramientas"><span class="ico">&#129513;</span> Herramientas</button>
@@ -682,6 +742,53 @@
           <h3 style="margin-bottom:12px;">Historial de campañas</h3>
           <div id="subs-history" class="sp-loading"><span class="spinner"></span> Cargando historial…</div>
         </div>
+      </section>
+
+      <!-- --- Encuestas de satisfacción FV DIGITAL HMO --- -->
+      <section class="sp-pane" id="pane-encuestas">
+        <h1 class="sp-pane-title">Encuestas de satisfacción</h1>
+        <p class="sp-pane-sub">Respuestas que los usuarios dejaron en la encuesta obligatoria de <b>FV DIGITAL HMO</b> sobre el CRM INMOBLES. Cada respuesta queda ligada a la cuenta del usuario.</p>
+
+        <div id="encuestas-stats" class="stat-cards"></div>
+
+        <div class="sp-card">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+            <div class="fgroup" style="flex:1 1 220px;">
+              <label for="encuestas-search">Buscar</label>
+              <input id="encuestas-search" type="text" placeholder="Nombre, usuario, correo u opinión…" />
+            </div>
+            <div class="fgroup" style="min-width:140px;">
+              <label for="encuestas-role">Rol</label>
+              <select id="encuestas-role">
+                <option value="">Todos</option>
+              </select>
+            </div>
+            <div class="fgroup" style="min-width:150px;">
+              <label for="encuestas-recommend">Recomendación</label>
+              <select id="encuestas-recommend">
+                <option value="">Todas</option>
+                <option value="si">Sí la recomienda</option>
+                <option value="tal_vez">Tal vez</option>
+                <option value="no">No la recomienda</option>
+              </select>
+            </div>
+            <div class="fgroup" style="min-width:130px;">
+              <label for="encuestas-satisfaction">Satisfacción</label>
+              <select id="encuestas-satisfaction">
+                <option value="">Todas</option>
+                <option value="5">5 · Excelente</option>
+                <option value="4">4 · Bien</option>
+                <option value="3">3 · Regular</option>
+                <option value="2">2 · Mal</option>
+                <option value="1">1 · Muy mal</option>
+              </select>
+            </div>
+            <button class="btn btn-gold btn-sm" id="encuestas-refresh" type="button">&#8635; Actualizar</button>
+          </div>
+          <div id="encuestas-alert" class="alert" style="margin-top:12px;"></div>
+        </div>
+
+        <div id="encuestas-container" class="sp-loading"><span class="spinner"></span> Cargando encuestas…</div>
       </section>
 
       <!-- --- Correo y actualizaciones --- -->

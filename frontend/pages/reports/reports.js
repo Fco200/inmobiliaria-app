@@ -113,10 +113,10 @@ window.Pages.reports = {
             ${card('Concluidos', d.concludedBusinesses, 'Operaciones cerradas')}
             ${card('Cancelados', d.cancelledBusinesses)}
             ${card('Tickets cobrados', d.ticketsCollectedCount || 0, `Monto: ${Format.currency(d.ticketsCollected)}`)}
-            ${card('Tickets por cobrar', d.ticketsPending || 0, `Monto: ${Format.currency(d.ticketsNegotiating || 0)}`)}
+            ${card('Tickets por cobrar', Format.currency(d.ticketsPendingAmount ?? d.ticketsNegotiating ?? 0), `${d.ticketsPending || 0} tickets pendientes`)}
           </div>
           <div class="grid grid-4 mt-1">
-            ${card('En negociación', d.negotiations, `Tickets en negociación: ${Format.currency(d.ticketsNegotiating || 0)}`)}
+            ${card('En negociación', d.negotiations, `Saldo de tickets: ${Format.currency(d.ticketsPendingAmount ?? d.ticketsNegotiating ?? 0)}`)}
             ${card('Valor de cierres', Format.currency(d.closureValue), 'Venta / renta / compra localizada')}
             ${card('Total de tickets', d.ticketsCount || 0, `Monto: ${Format.currency(d.ticketsGenerated)}`)}
             ${card('Gastos / inversión', Format.currency(d.expenses), 'Gastos del periodo')}

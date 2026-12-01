@@ -80,6 +80,22 @@ window.AppShell = (() => {
     return role;
   }
 
+  // Encuesta obligatoria de FV DIGITAL HMO: si el usuario aún no la respondió,
+  // no puede usar los módulos del CRM. Soporte técnico (superadmin) queda
+  // exento porque atiende el panel de soporte.
+  function surveyPending(user) {
+    if (!user) return false;
+    const role = user.role && (user.role.code || user.role.name || user.role);
+    if (String(role) === 'superadmin') return false;
+    return !user.surveyCompleted;
+  }
+
+  function enforceSurvey(user) {
+    if (!surveyPending(user)) return false;
+    window.location.replace('encuesta.html');
+    return true;
+  }
+
   function isBoss() {
     const role = currentUserRoleCode();
     return ['admin', 'direccion', 'gerencia', 'superadmin'].includes(role);
@@ -494,10 +510,12 @@ window.AppShell = (() => {
     nuevo_negocio: 'businesses.html',
     negocio_asignado: 'businesses.html',
     cambio_etapa: 'businesses.html',
+    negocio_nota: 'businesses.html',
     nuevo_prospecto: 'clients.html',
     propiedad_apartada: 'properties.html',
     propiedad_sin_publicar: 'properties.html',
     nueva_propiedad: 'properties.html',
+    propiedad_publicada: 'inventory.html',
     nuevo_mensaje_chat: 'chat.html',
   };
 
@@ -1301,6 +1319,7 @@ window.AppShell = (() => {
   async function renderPage() {
     const content = document.getElementById('app-content');
     if (!content) return;
+    if (enforceSurvey(window.ApiClient && window.ApiClient.getStoredUser && window.ApiClient.getStoredUser())) return;
     const key = currentKey();
     const page = currentPage();
     window.LiveRefresh.handlers = [];
@@ -1471,8 +1490,10 @@ window.AppShell = (() => {
       const me = await window.API.auth.me();
       if (me && (me._id || me.id)) {
         window.ApiClient.setStoredUser(me);
+        return me;
       }
     } catch (e) { /* sin conexión: se usa el usuario guardado */ }
+    return window.ApiClient.getStoredUser();
   }
 
   function init() {
@@ -1480,6 +1501,7 @@ window.AppShell = (() => {
     applyTheme();
 
     if (!window.ApiClient.requireAuth()) { hideGlobalLoader(); return; }
+    if (enforceSurvey(window.ApiClient.getStoredUser())) { hideGlobalLoader(); return; }
 
     const embed = isEmbed();
     if (embed) document.body.classList.add('is-embed');
@@ -1488,7 +1510,8 @@ window.AppShell = (() => {
       registerServiceWorker();
       // Se refresca el usuario (permisos) ANTES de pintar el menú para que los
       // módulos restringidos no aparezcan ni por un instante.
-      refreshStoredUser().finally(() => {
+      refreshStoredUser().then((me) => {
+        if (enforceSurvey(me)) return;
         buildSidebar();
         updateTopnavUser();
         injectBrandProfile();

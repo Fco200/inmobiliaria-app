@@ -7,7 +7,7 @@
 // en Config) y, si cambió:
 //   1. envía una notificación push a TODOS los dispositivos suscritos,
 //   2. emite un evento Socket.IO a las sesiones abiertas para que la app
-//      muestre únicamente el aviso de seguridad.
+//      muestre el aviso de que hay una nueva actualización.
 //
 // NO envía correo: el usuario pidió expresamente que el aviso sea sólo dentro
 // de la app y por notificación push.
@@ -71,11 +71,11 @@ async function notifyNewVersion({ io } = {}) {
 
     const payload = {
       title: 'INMOBLES',
-      body: 'ACTUALIZA TU APP POR CUESTIONES DE SEGURIDAD',
+      body: 'HAY UNA NUEVA ACTUALIZACION PARA TU CRM, ENTRA PARA ACTUALIZAR TU APP',
       url: 'actualizaciones.html',
       tag: NOTICE_TAG,
       icon: '/icons/logoconicono-192.png',
-      data: { key: 'actualizacion-seguridad', version },
+      data: { key: 'actualizacion-crm', version },
     };
 
     const pushResult = await pushToSubscribedUsers(payload);

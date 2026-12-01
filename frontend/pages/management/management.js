@@ -237,12 +237,12 @@ window.Pages.management = {
                 ${stat('Concluidos', report.concludedBusinesses, 'Operaciones cerradas')}
                 ${stat('Cancelados', report.cancelledBusinesses)}
                 ${stat('Tickets cobrados', report.ticketsCollectedCount || 0, `Monto: ${Format.currency(report.ticketsCollected)}`)}
-                ${stat('Tickets por cobrar', report.ticketsPending || 0, `Monto: ${Format.currency(report.ticketsNegotiating || 0)}`)}
+                ${stat('Tickets por cobrar', Format.currency(report.ticketsPendingAmount ?? report.ticketsNegotiating ?? 0), `${report.ticketsPending || 0} tickets pendientes`)}
               </div>
               <div class="grid grid-4 mt-1">
                 ${stat('Valor de cierres', Format.currency(report.closureValue), 'Venta / renta / compra localizada')}
                 ${stat('Gastos / inversión', Format.currency(report.expenses))}
-                ${stat('En negociación', report.negotiations, `Tickets en negociación: ${Format.currency(report.ticketsNegotiating || 0)}`)}
+                ${stat('En negociación', report.negotiations, `Saldo de tickets: ${Format.currency(report.ticketsPendingAmount ?? report.ticketsNegotiating ?? 0)}`)}
                 ${stat('Metas totales', report.goals)}
               </div>
               <div class="card mt-2">
@@ -356,7 +356,7 @@ window.Pages.management = {
           <div class="grid grid-4 mt-1">
             ${stat('Total de tickets', t.ticketsCount || 0, `Monto: ${Format.currency(t.ticketsGenerated)}`)}
             ${stat('Valor de cierres', Format.currency(t.closureValue), 'Venta / renta / compra localizada')}
-            ${stat('Tickets por cobrar', t.ticketsPending || 0, `Monto: ${Format.currency(t.ticketsNegotiating || 0)}`)}
+            ${stat('Tickets por cobrar del equipo', Format.currency(t.ticketsPendingAmount ?? t.ticketsNegotiating ?? 0), `${t.ticketsPending || 0} tickets pendientes (saldo actual)`)}
             ${stat('Conversión', `${t.conversion}%`, 'Concluidos / total')}
           </div>
 
@@ -380,7 +380,7 @@ window.Pages.management = {
                     <td>${u.cancellations}</td>
                     <td>${Format.currency(u.investment)}</td>
                     <td>${Format.currency(u.ticketsGenerated)}</td>
-                    <td>${Format.currency(u.ticketsNegotiating)}</td>
+                    <td>${Format.currency(u.ticketsPendingAmount ?? u.ticketsNegotiating ?? 0)}</td>
                     <td>${Format.currency(u.ticketsCollected)}</td>
                     <td>${u.conversion}%</td>
                     <td><button class="btn btn-secondary btn-sm" type="button" data-row-detail="${u.userId}">Ver</button></td>
@@ -393,7 +393,7 @@ window.Pages.management = {
             <h3 style="margin-top:0;">Tickets de los asesores <small class="text-muted" style="font-weight:400;">(${(r.tickets || []).length} en el periodo)</small></h3>
             <table class="table">
               <thead><tr>
-                <th>Asesor</th><th>Negocio</th><th>Valor de operación</th><th>Ticket</th><th>Estado</th><th>Generado</th><th>Cobrado</th>
+                <th>Asesor</th><th>Negocio</th><th>Valor de operación</th><th>Ticket</th><th>Estado</th><th>Saldo</th><th>Fecha gen.</th><th>Fecha cobro</th>
               </tr></thead>
               <tbody>
                 ${(r.tickets || []).map((tk) => `
@@ -403,9 +403,10 @@ window.Pages.management = {
                     <td>${Format.currency(tk.business ? tk.business.valueOperation : 0)}</td>
                     <td>${Format.currency(tk.value)}</td>
                     <td>${UI.badge(String(tk.status || '').replace(/_/g, ' '), tk.status === 'cobrado' ? 'success' : tk.status === 'cancelado' ? 'danger' : 'info')}</td>
+                    <td>${Format.currency(Math.max(0, (Number(tk.generatedAmount) || 0) - (Number(tk.collectedAmount) || 0)))}</td>
                     <td>${tk.generatedAt ? Format.date(tk.generatedAt) : '—'}</td>
                     <td>${tk.collectedAt ? Format.date(tk.collectedAt) : '—'}</td>
-                  </tr>`).join('') || '<tr><td colspan="7" class="text-muted">Sin tickets en el periodo.</td></tr>'}
+                  </tr>`).join('') || '<tr><td colspan="8" class="text-muted">Sin tickets en el periodo.</td></tr>'}
               </tbody>
             </table>
           </div>

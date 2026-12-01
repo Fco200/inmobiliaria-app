@@ -127,7 +127,10 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
   const generatedMatch = { user: userId, status: { $ne: 'cancelado' }, ...ticketDateExpr('generatedAt', from, to) };
   const collectedMatch = { user: userId, collectedAmount: { $gt: 0 }, ...ticketDateExpr('collectedAt', from, to) };
 
-  const [ticketGeneratedAgg, ticketCollectedAgg] = await Promise.all([
+  // Saldo ACTUAL por cobrar: se consulta sin rango de fechas para que un ticket
+  // pendiente generado en un mes anterior no desaparezca del reporte. El rango
+  // Desde/Hasta sigue aplicando a los importes generados/cobrados del periodo.
+  const [ticketGeneratedAgg, ticketCollectedAgg, ticketBalanceAgg] = await Promise.all([
     Ticket.aggregate([
       { $match: generatedMatch },
       {
@@ -150,10 +153,32 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
         },
       },
     ]),
+    Ticket.aggregate([
+      { $match: { user: userId, status: { $ne: 'cancelado' } } },
+      {
+        $group: {
+          _id: null,
+          pendingAmount: {
+            $sum: { $max: [{ $subtract: ['$generatedAmount', '$collectedAmount'] }, 0] },
+          },
+          pendingCount: {
+            $sum: {
+              $cond: [
+                { $and: [{ $ne: ['$status', 'cobrado'] }, { $ne: ['$status', 'cancelado'] }] },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
   ]);
 
   const generated = ticketGeneratedAgg[0] || {};
   const collected = ticketCollectedAgg[0] || {};
+  const balance = ticketBalanceAgg[0] || {};
+  const ticketsPendingAmount = Math.max(0, Number(balance.pendingAmount) || 0);
   const total = activeBusinesses + concludedBusinesses + cancelledBusinesses;
   const conversion = total ? Math.round((concludedBusinesses / total) * 100) : 0;
 
@@ -175,9 +200,11 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
     investment: expenses[0] ? expenses[0].total : 0,
     ticketsGenerated: generated.generated || 0,
     ticketsCollected: collected.collected || 0,
-    ticketsNegotiating: Math.max(0, (generated.generated || 0) - (collected.collected || 0)),
+    // Saldo vigente (no diferencia entre importes de fechas distintas).
+    ticketsNegotiating: ticketsPendingAmount,
+    ticketsPendingAmount,
     ticketsCount: generated.count || 0,
-    ticketsPending: generated.pendingCount || 0,
+    ticketsPending: balance.pendingCount || 0,
     ticketsCollectedCount: collected.count || 0,
     goals,
     conversion,
@@ -189,7 +216,12 @@ async function advisorIndicators(userId, { from, to, propertyType, operationType
 async function buildManagementData(req) {
   const { from, to, userId, propertyType, operationType, businessStage } = req.query;
 
-  const advisors = await User.find({ status: 'activo' })
+  // Incluye a todo el equipo activo y también a quienes ya no lo estén pero
+  // siguen teniendo tickets pendientes: si no, su saldo queda invisible.
+  const ticketUserIds = await Ticket.distinct('user');
+  const advisors = await User.find({
+    $or: [{ status: 'activo' }, { _id: { $in: ticketUserIds } }],
+  })
     .populate('role')
     .sort({ name: 1 });
 
@@ -241,6 +273,8 @@ async function buildManagementData(req) {
     ticketsGenerated: sum('ticketsGenerated'),
     ticketsCollected: sum('ticketsCollected'),
     ticketsNegotiating: sum('ticketsNegotiating'),
+    // Total del equipo: saldo vigente concentrado de todos los asesores.
+    ticketsPendingAmount: sum('ticketsPendingAmount'),
     ticketsCount: sum('ticketsCount'),
     ticketsPending: sum('ticketsPending'),
     ticketsCollectedCount: sum('ticketsCollectedCount'),
@@ -313,7 +347,7 @@ const managementCsv = asyncHandler(async (req, res) => {
     cancelados: r.cancelledBusinesses || 0,
     inversion: Number(r.investment) || 0,
     ticketsGenerados: r.ticketsGenerated || 0,
-    ticketsPorCobrar: Number(r.ticketsNegotiating) || 0,
+    ticketsPorCobrar: Number(r.ticketsPendingAmount || r.ticketsNegotiating) || 0,
     ticketsCobrados: r.ticketsCollected || 0,
     ticketsCantidad: r.ticketsCount || 0,
     ticketsPendientes: r.ticketsPending || 0,

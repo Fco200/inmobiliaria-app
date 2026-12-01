@@ -1646,6 +1646,8 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 }
 
 .login-logo-sub {
+  display: block;
+  margin-top: 4px;
   font-size: 9px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -1658,7 +1660,8 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .login-logo-collab {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   margin: 6px auto 0;
   width: fit-content;
 }
@@ -1667,9 +1670,24 @@ textarea.form-control { resize: vertical; min-height: 80px; }
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--primary), transparent);
 }
-.login-logo-dev {
-  height: 26px;
+.login-collab-logo {
+  height: 22px;
   width: auto;
+  max-width: 110px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.login-collab-x {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  opacity: 0.75;
+}
+.login-logo-dev {
+  height: 24px;
+  width: auto;
+  max-width: 110px;
+  object-fit: contain;
   border-radius: 6px;
 }
 

@@ -53,6 +53,8 @@ const {
   eliminarCorreo,
   probarCorreo,
   reenviarBienvenida,
+  listarEncuestas,
+  eliminarEncuesta,
 } = require('../controllers/soporte.controller');
 
 const router = Router();
@@ -143,6 +145,10 @@ router.post('/acciones-masivas', requireSoporte, accionMasiva);
 router.get('/newsletter', requireSoporte, listarSuscriptores);
 router.post('/newsletter/:id/bienvenida', requireSoporte, reenviarBienvenida);
 router.delete('/newsletter/:id', requireSoporte, eliminarSuscriptor);
+
+// Encuestas de satisfacción FV DIGITAL HMO.
+router.get('/encuestas', requireSoporte, listarEncuestas);
+router.delete('/encuestas/:id', requireSoporte, eliminarEncuesta);
 
 // Correo saliente: configurar proveedor HTTPS y probarlo desde el panel.
 // Así el correo de producción no depende de editar variables en Render.

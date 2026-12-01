@@ -1,19 +1,20 @@
 {
-  "version": "2.40",
+  "version": "2.41",
   "channel": "estable",
-  "title": "Actualización 2.40",
-  "date": "2026-11-27",
+  "title": "Actualización 2.41",
+  "date": "2026-11-30",
   "notes": [
-    "Corregido: Guardar todas las fotos ya no lanza TypeError en celular/PWA y guarda el jalón completo.",
-    "Negocios de propiedad: ya puedes usar venta, renta, avalúo, compra localizada y gestión Infonavit.",
-    "Todo negocio con propiedad guarda su operación y muestra el botón que inicia el proceso de Avalúo.",
-    "Diseño responsivo en toda la app: en celular ya no hay que mover la pantalla de lado; Notificaciones y Salir siempre visibles.",
-    "Se retiró el botón de guía rápida del encabezado para dejar más espacio en móvil.",
-    "Tus citas ahora desde Calendario, con sus colores y puntitos de actividad."
+    "Nueva encuesta obligatoria de satisfacción de FV DIGITAL HMO: respondela una vez y queda ligada a tu usuario.",
+    "Soporte técnico ya puede ver todas las respuestas de la encuesta, filtrarlas y revisar estadísticas en el panel.",
+    "Los logos de INMOBLES y FV DIGITAL ahora se muestran juntos en el inicio de sesión.",
+    "El aviso de nueva actualización cambió: entra a la app para actualizarla cuando te llegue la notificación.",
+    "Se mantienen las mejoras de notificaciones, tickets, Escrituración y el filtro Disponible del inventario.",
+    "Tus citas ahora desde Calendario, con sus colores y puntitos de actividad.",
+    "Diseño responsivo en la encuesta y en el panel de soporte para celular, tablet, PC y PWA."
   ],
   "spotlight": {
     "type": "calendar-citas",
-    "badge": "NUEVO EN 2.39",
+    "badge": "NUEVO EN 2.41",
     "title": "TUS CITAS AHORA DESDE CALENDARIO",
     "lead": "¡Ya tienes la última versión! Agenda y revisa todo en un solo lugar. Sigue esta mini guía:",
     "cta": "IR AHÍ",

@@ -27,6 +27,7 @@ const {
   Chat,
   PushSubscription,
   Newsletter,
+  Survey,
 } = require('../models');
 const { persistAndBroadcast, getOrCreateGeneralChat, markChatAsRead } = require('./chat.controller');
 const { jwtSecret, jwtExpiresIn } = require('../config/env');
@@ -1549,6 +1550,108 @@ const reenviarBienvenida = asyncHandler(async (req, res) => {
   });
 });
 
+// ── Encuestas de satisfacción FV DIGITAL HMO ───────────────────────────────
+// El panel de soporte ve todas las respuestas, puede buscar/filtrar, revisar
+// estadísticas y eliminar una respuesta (lo que vuelve a pedir la encuesta al
+// usuario en su siguiente inicio de sesión).
+const listarEncuestas = asyncHandler(async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+  const q = String(req.query.q || '').trim();
+  const role = String(req.query.role || '').trim();
+  const recommend = String(req.query.recommend || '').trim();
+  const satisfaction = Number(req.query.satisfaction);
+
+  const filter = {};
+  if (role) filter.roleCode = role;
+  if (['si', 'tal_vez', 'no'].includes(recommend)) filter.recommend = recommend;
+  if (Number.isInteger(satisfaction) && satisfaction >= 1 && satisfaction <= 5) {
+    filter.satisfaction = satisfaction;
+  }
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [
+      { userName: rx },
+      { userEmail: rx },
+      { username: rx },
+      { opinion: rx },
+      { suggestions: rx },
+    ];
+  }
+
+  const [items, total, statsAgg, roleAgg] = await Promise.all([
+    Survey.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Survey.countDocuments(filter),
+    Survey.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          avgSatisfaction: { $avg: '$satisfaction' },
+          avgRating: { $avg: '$rating' },
+          recommendSi: { $sum: { $cond: [{ $eq: ['$recommend', 'si'] }, 1, 0] } },
+          recommendTalVez: { $sum: { $cond: [{ $eq: ['$recommend', 'tal_vez'] }, 1, 0] } },
+          recommendNo: { $sum: { $cond: [{ $eq: ['$recommend', 'no'] }, 1, 0] } },
+        },
+      },
+    ]),
+    Survey.aggregate([
+      { $group: { _id: '$roleCode', total: { $sum: 1 }, avgSatisfaction: { $avg: '$satisfaction' } } },
+      { $sort: { total: -1 } },
+    ]),
+  ]);
+
+  const raw = statsAgg[0] || {};
+  const stats = {
+    total: raw.total || 0,
+    avgSatisfaction: raw.avgSatisfaction ? Number(raw.avgSatisfaction.toFixed(2)) : 0,
+    avgRating: raw.avgRating ? Number(raw.avgRating.toFixed(2)) : 0,
+    recommendSi: raw.recommendSi || 0,
+    recommendTalVez: raw.recommendTalVez || 0,
+    recommendNo: raw.recommendNo || 0,
+  };
+  if (stats.total) {
+    stats.recommendSiPct = Math.round((stats.recommendSi / stats.total) * 100);
+  } else {
+    stats.recommendSiPct = 0;
+  }
+
+  res.json({
+    success: true,
+    data: {
+      items,
+      total,
+      page,
+      limit,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      stats,
+      roles: roleAgg.map((r) => ({
+        code: r._id || '',
+        total: r.total,
+        avgSatisfaction: r.avgSatisfaction ? Number(r.avgSatisfaction.toFixed(2)) : 0,
+      })),
+    },
+  });
+});
+
+const eliminarEncuesta = asyncHandler(async (req, res) => {
+  const survey = await Survey.findByIdAndDelete(req.params.id);
+  if (!survey) return res.status(404).json({ success: false, message: 'Encuesta no encontrada.' });
+
+  // Al borrar la respuesta se vuelve a pedir la encuesta a ese usuario.
+  await User.updateOne({ _id: survey.user }, { $set: { surveyCompletedAt: null } });
+
+  await logActivity({
+    entityType: 'Survey',
+    entityId: survey._id,
+    user: req.user._id,
+    action: 'eliminar',
+    message: `Soporte eliminó la encuesta de ${survey.userName || survey.userEmail || 'un usuario'}`,
+  });
+
+  res.json({ success: true, message: 'Encuesta eliminada. El usuario deberá responderla de nuevo.' });
+});
+
 module.exports = {
   estadoCorreo,
   guardarCorreo,
@@ -1599,4 +1702,6 @@ module.exports = {
   accionMasiva,
   listarSuscriptores,
   eliminarSuscriptor,
+  listarEncuestas,
+  eliminarEncuesta,
 };

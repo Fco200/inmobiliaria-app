@@ -118,6 +118,8 @@ function ticketDateExpr(field, from, to) {
 }
 
 const CLOSURE_OPERATIONS = ['venta', 'renta', 'compra_localizada'];
+// Saldo por cobrar de cada ticket (un cobro mayor no debe dar negativo).
+const TICKET_PENDING_EXPR = { $max: [{ $subtract: ['$generatedAmount', '$collectedAmount'] }, 0] };
 
 const summary = asyncHandler(async (req, res) => {
   const user = req.user;
@@ -166,8 +168,13 @@ const summary = asyncHandler(async (req, res) => {
       ]),
     ]);
 
+  // Antes se filtraba siempre por el usuario logueado: como el ticket se
+  // asigna a los asesores del negocio, Dirección/Gerencia veían cero aunque el
+  // equipo tuviera tickets por cobrar. El alcance global ya se usa para el
+  // resto del resumen de jefatura.
+  const ticketMatch = isAdminOrGerencia ? {} : { user: user._id };
   const ticketAgg = await Ticket.aggregate([
-    { $match: { user: user._id } },
+    { $match: ticketMatch },
     {
       $group: {
         _id: null,
@@ -224,6 +231,9 @@ const summary = asyncHandler(async (req, res) => {
         ticketsGenerated: ticketAgg[0] ? ticketAgg[0].generated : 0,
         ticketsCollected: ticketAgg[0] ? ticketAgg[0].collected : 0,
         ticketsNegotiating: ticketAgg[0] ? ticketAgg[0].negotiating : 0,
+        // El conteo se conserva por compatibilidad; el monto real es el que
+        // necesitan Dirección y Gerencia para ver el total por cobrar.
+        ticketsPendingAmount: ticketAgg[0] ? Math.max(0, Number(ticketAgg[0].negotiating) || 0) : 0,
         ticketsPorCobrar: ticketAgg[0] ? ticketAgg[0].pendingCount : 0,
         ticketsTotal: ticketAgg[0] ? ticketAgg[0].totalCount : 0,
         notificationsUnread: unread,
@@ -282,9 +292,20 @@ const userReport = asyncHandler(async (req, res) => {
           { $match: collectedMatch },
           { $group: { _id: null, collected: { $sum: '$collectedAmount' }, count: { $sum: 1 } } },
         ]),
-      ]).then(([generatedAgg, collectedAgg]) => ({
+        // Saldo actual, sin depender del rango del reporte.
+        Ticket.aggregate([
+          { $match: { user: target, status: { $ne: 'cancelado' } } },
+          {
+            $group: {
+              _id: null,
+              pendingAmount: { $sum: TICKET_PENDING_EXPR },
+            },
+          },
+        ]),
+      ]).then(([generatedAgg, collectedAgg, balanceAgg]) => ({
         generated: generatedAgg[0] || {},
         collected: collectedAgg[0] || {},
+        balance: balanceAgg[0] || {},
       })),
       Expense.aggregate([
         { $match: { user: target, ...period } },
@@ -342,7 +363,8 @@ const userReport = asyncHandler(async (req, res) => {
       commission: closuresAgg[0] ? closuresAgg[0].commission : 0,
       ticketsGenerated: tickets.generated.generated || 0,
       ticketsCollected: tickets.collected.collected || 0,
-      ticketsNegotiating: Math.max(0, (tickets.generated.generated || 0) - (tickets.collected.collected || 0)),
+      ticketsNegotiating: Math.max(0, Number(tickets.balance.pendingAmount) || 0),
+      ticketsPendingAmount: Math.max(0, Number(tickets.balance.pendingAmount) || 0),
       ticketsCount: tickets.generated.count || 0,
       ticketsPending: tickets.generated.pendingCount || 0,
       ticketsCollectedCount: tickets.collected.count || 0,
@@ -366,7 +388,7 @@ const executive = asyncHandler(async (req, res) => {
   const endMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-  const [monthly, pipeline, topAdvisors, goalAgg] = await Promise.all([
+  const [monthly, pipeline, topAdvisors, goalAgg, ticketsByAdvisorAgg] = await Promise.all([
     Business.aggregate([
       {
         $match: {
@@ -410,6 +432,30 @@ const executive = asyncHandler(async (req, res) => {
         },
       },
     ]),
+    // Tickets pendientes concentrados por asesor; el total del equipo se
+    // obtiene sumando estas filas (no existe campo "team" en User).
+    Ticket.aggregate([
+      { $match: { status: { $ne: 'cancelado' } } },
+      {
+        $group: {
+          _id: '$user',
+          generatedAmount: { $sum: '$generatedAmount' },
+          collectedAmount: { $sum: '$collectedAmount' },
+          pendingAmount: { $sum: TICKET_PENDING_EXPR },
+          count: { $sum: 1 },
+          pendingCount: {
+            $sum: {
+              $cond: [
+                { $and: [{ $ne: ['$status', 'cobrado'] }, { $ne: ['$status', 'cancelado'] }] },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+      { $sort: { pendingAmount: -1 } },
+    ]),
   ]);
 
   // Orden: el mes anterior al actual primero, seguido de los 5 anteriores.
@@ -439,6 +485,28 @@ const executive = asyncHandler(async (req, res) => {
     count: a.count,
   }));
 
+  const ticketUserIds = ticketsByAdvisorAgg.map((t) => t._id).filter(Boolean);
+  const ticketUsers = ticketUserIds.length
+    ? await User.find({ _id: { $in: ticketUserIds } }).select('name photo role')
+    : [];
+  const ticketUserMap = {};
+  ticketUsers.forEach((u) => { ticketUserMap[String(u._id)] = u; });
+  const ticketsByAdvisor = ticketsByAdvisorAgg.map((t) => ({
+    user: ticketUserMap[String(t._id)] || null,
+    generatedAmount: t.generatedAmount || 0,
+    collectedAmount: t.collectedAmount || 0,
+    pendingAmount: t.pendingAmount || 0,
+    count: t.count || 0,
+    pendingCount: t.pendingCount || 0,
+  }));
+  const ticketsTeam = ticketsByAdvisor.reduce((acc, t) => ({
+    generatedAmount: acc.generatedAmount + t.generatedAmount,
+    collectedAmount: acc.collectedAmount + t.collectedAmount,
+    pendingAmount: acc.pendingAmount + t.pendingAmount,
+    count: acc.count + t.count,
+    pendingCount: acc.pendingCount + t.pendingCount,
+  }), { generatedAmount: 0, collectedAmount: 0, pendingAmount: 0, count: 0, pendingCount: 0 });
+
   res.json({
     success: true,
     data: {
@@ -446,6 +514,8 @@ const executive = asyncHandler(async (req, res) => {
       pipeline: pipeline[0] ? { value: pipeline[0].value, count: pipeline[0].count } : { value: 0, count: 0 },
       goals: goalAgg[0] ? { objective: goalAgg[0].objective, current: goalAgg[0].current } : { objective: 0, current: 0 },
       topAdvisors: top,
+      tickets: { byAdvisor: ticketsByAdvisor, team: ticketsTeam },
+      ticketsPendingAmount: ticketsTeam.pendingAmount,
     },
   });
 });

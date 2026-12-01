@@ -33,6 +33,7 @@ const Campaign = require('./campaign.model');
 const CampaignRecipient = require('./campaignRecipient.model');
 const PushSubscription = require('./pushSubscription.model');
 const Appraisal = require('./appraisal.model');
+const Survey = require('./survey.model');
 
 module.exports = {
   User,
@@ -68,4 +69,5 @@ module.exports = {
   CampaignRecipient,
   PushSubscription,
   Appraisal,
+  Survey,
 };

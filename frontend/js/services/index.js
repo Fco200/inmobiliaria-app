@@ -45,6 +45,12 @@ window.API = {
     remove: (id) => ApiClient.remove(`/user-requests/${id}`),
   },
 
+  // Encuesta obligatoria de satisfacción de FV DIGITAL HMO.
+  surveys: {
+    status: () => ApiClient.get('/surveys/status'),
+    submit: (body) => ApiClient.post('/surveys', body),
+  },
+
   sessions: {
     list: (params) => ApiClient.get('/sessions', params),
     revoke: (id) => ApiClient.remove(`/sessions/${id}`),
@@ -575,6 +581,10 @@ window.API = {
     newsletterCampaigns: (params) => soporteJson(`/newsletter/campaigns${qs(params)}`),
     newsletterSend: (body) => soporteJson('/newsletter/campaign', { method: 'POST', body }),
     newsletterExport: (params) => soporteBlob(`/newsletter/subscribers/export${qs(params)}`),
+
+    // Encuestas de satisfacción FV DIGITAL HMO respondidas por los usuarios.
+    encuestas: (params) => soporteJson(`/soporte/encuestas${qs(params)}`),
+    eliminarEncuesta: (id) => soporteJson(`/soporte/encuestas/${id}`, { method: 'DELETE' }),
 
     // Correo saliente: el SUPERADMIN configura el proveedor HTTPS desde el
     // panel (sin entrar a Render) y comprueba la entrega con un correo real.

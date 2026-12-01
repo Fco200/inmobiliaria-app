@@ -75,6 +75,7 @@ window.SoportePanel = (() => {
       cargarSuscriptores(subsFiltros.page);
       cargarHistorialCampanas();
     }
+    if (tab === 'encuestas') renderEncuestas();
     if (tab === 'correo') initCorreo();
   }
 
@@ -2415,6 +2416,177 @@ window.SoportePanel = (() => {
     cargarRolesCampana();
   }
 
+  // ── Encuestas de satisfacción FV DIGITAL HMO ──────────────────────────────
+  const encuestasFiltros = { q: '', role: '', recommend: '', satisfaction: '', page: 1 };
+  let encuestasRolesCargados = false;
+
+  function encuestaReviewLabel(value) {
+    return { si: 'Sí la recomienda', tal_vez: 'Tal vez', no: 'No la recomienda' }[value] || '—';
+  }
+
+  function encuestaReviewClass(value) {
+    return { si: 'ok', tal_vez: 'warn', no: 'bad' }[value] || 'mute';
+  }
+
+  function encuestaSatisfactionLabel(value) {
+    return { 1: '1 · Muy mal', 2: '2 · Mal', 3: '3 · Regular', 4: '4 · Bien', 5: '5 · Excelente' }[value] || '—';
+  }
+
+  function renderEncuestasStats(stats) {
+    const box = document.getElementById('encuestas-stats');
+    if (!box) return;
+    const s = stats || {};
+    box.innerHTML = `
+      <div class="stat-card"><b>${Number(s.total) || 0}</b><span>Respuestas</span></div>
+      <div class="stat-card"><b>${(Number(s.avgSatisfaction) || 0).toFixed(1)}</b><span>Satisfacción / 5</span></div>
+      <div class="stat-card"><b>${(Number(s.avgRating) || 0).toFixed(1)}</b><span>Plataforma / 10</span></div>
+      <div class="stat-card"><b>${Number(s.recommendSiPct) || 0}%</b><span>Recomiendan la app</span></div>`;
+  }
+
+  function renderEncuestaCard(s) {
+    const name = s.userName || s.username || 'Usuario';
+    const initial = String(name).charAt(0).toUpperCase();
+    const areas = Array.isArray(s.improvementAreas) ? s.improvementAreas : [];
+    return `
+      <article class="enc-card" data-encuesta="${escapeHtml(s._id)}">
+        <div class="enc-head">
+          <div class="enc-avatar">${escapeHtml(initial)}</div>
+          <div class="enc-ident">
+            <b>${escapeHtml(name)}</b>
+            <span>${escapeHtml(s.userEmail || '')}${s.username ? ` · @${escapeHtml(s.username)}` : ''}</span>
+          </div>
+          <div class="enc-date">${fmtDate(s.createdAt)}</div>
+        </div>
+        <div class="enc-pills">
+          <span class="enc-pill">&#11088; ${escapeHtml(encuestaSatisfactionLabel(s.satisfaction))}</span>
+          <span class="enc-pill">&#128200; ${escapeHtml(String(s.rating || '—'))}/10</span>
+          <span class="enc-pill ${encuestaReviewClass(s.recommend)}">${escapeHtml(encuestaReviewLabel(s.recommend))}</span>
+          ${s.roleName || s.roleCode ? `<span class="enc-pill mute">${escapeHtml(s.roleName || s.roleCode)}</span>` : ''}
+        </div>
+        <div class="enc-body">
+          <div class="enc-block">
+            <h4>Áreas de mejora</h4>
+            <div class="enc-chips">${areas.length ? areas.map((a) => `<span>${escapeHtml(a)}</span>`).join('') : '<span class="enc-pill mute">Sin áreas seleccionadas</span>'}</div>
+          </div>
+          ${s.suggestions ? `<div class="enc-block"><h4>Sugerencias</h4><p>${escapeHtml(s.suggestions)}</p></div>` : ''}
+          <div class="enc-block">
+            <h4>Opinión general</h4>
+            <p>${escapeHtml(s.opinion || '')}</p>
+          </div>
+        </div>
+        <div class="enc-actions">
+          <button class="btn btn-danger btn-sm" type="button" data-enc-del="${escapeHtml(s._id)}" data-enc-name="${escapeHtml(name)}">Eliminar respuesta</button>
+        </div>
+      </article>`;
+  }
+
+  async function renderEncuestas() {
+    const box = document.getElementById('encuestas-container');
+    if (!box) return;
+    box.className = 'sp-loading';
+    box.innerHTML = '<span class="spinner"></span> Cargando encuestas…';
+    try {
+      const data = await window.API.soporte.encuestas({
+        q: encuestasFiltros.q,
+        role: encuestasFiltros.role,
+        recommend: encuestasFiltros.recommend,
+        satisfaction: encuestasFiltros.satisfaction,
+        page: encuestasFiltros.page,
+        limit: 20,
+      });
+      const items = (data && Array.isArray(data.items)) ? data.items : [];
+      renderEncuestasStats(data && data.stats);
+
+      // El selector de roles se llena con los roles que ya tienen respuestas,
+      // sin depender de otra petición.
+      const roleSelect = document.getElementById('encuestas-role');
+      if (roleSelect && !encuestasRolesCargados && data && Array.isArray(data.roles)) {
+        encuestasRolesCargados = true;
+        const current = encuestasFiltros.role;
+        roleSelect.innerHTML = '<option value="">Todos</option>' + data.roles
+          .filter((r) => r.code)
+          .map((r) => `<option value="${escapeHtml(r.code)}" ${current === r.code ? 'selected' : ''}>${escapeHtml(r.code)} (${Number(r.total) || 0})</option>`)
+          .join('');
+      }
+
+      box.className = '';
+      if (!items.length) {
+        box.innerHTML = '<div class="sp-card"><div class="sp-empty">Aún no hay respuestas que coincidan con el filtro.</div></div>';
+        return;
+      }
+
+      const total = Number(data.total) || 0;
+      const pages = Math.max(1, Number(data.pages) || 1);
+      const page = Math.max(1, Number(data.page) || 1);
+      box.innerHTML = `
+        <div class="enc-list">${items.map(renderEncuestaCard).join('')}</div>
+        <div class="enc-pager">
+          <span>${total} respuesta${total === 1 ? '' : 's'} · Página ${page} de ${pages}</span>
+          <span style="display:flex;gap:8px;">
+            <button class="btn btn-ghost btn-sm" type="button" data-enc-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>&#8592; Anterior</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-enc-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>Siguiente &#8594;</button>
+          </span>
+        </div>`;
+
+      box.querySelectorAll('[data-enc-page]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = Number(btn.dataset.encPage);
+          if (!Number.isFinite(next) || next < 1) return;
+          encuestasFiltros.page = next;
+          renderEncuestas();
+          const main = document.getElementById('sp-main');
+          if (main) main.scrollTop = 0;
+        });
+      });
+
+      box.querySelectorAll('[data-enc-del]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.encDel;
+          const name = btn.dataset.encName || 'este usuario';
+          if (!window.confirm(`¿Eliminar la respuesta de ${name}? El usuario deberá contestar la encuesta de nuevo.`)) return;
+          btn.disabled = true;
+          try {
+            const r = await window.API.soporte.eliminarEncuesta(id);
+            showAlert(document.getElementById('encuestas-alert'), (r && r.message) || 'Encuesta eliminada.', 'success');
+            renderEncuestas();
+          } catch (error) {
+            showAlert(document.getElementById('encuestas-alert'), error.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (error) {
+      box.className = '';
+      box.innerHTML = `<div class="sp-card"><div class="sp-empty">No se pudieron cargar las encuestas: ${escapeHtml(error.message)}</div></div>`;
+    }
+  }
+
+  function initEncuestas() {
+    const search = document.getElementById('encuestas-search');
+    const role = document.getElementById('encuestas-role');
+    const recommend = document.getElementById('encuestas-recommend');
+    const satisfaction = document.getElementById('encuestas-satisfaction');
+    const refresh = document.getElementById('encuestas-refresh');
+    if (!search || search._wired) return;
+    search._wired = true;
+
+    let timer = null;
+    const reload = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        encuestasFiltros.q = search.value.trim();
+        encuestasFiltros.page = 1;
+        renderEncuestas();
+      }, 320);
+    };
+    search.addEventListener('input', reload);
+
+    if (role) role.addEventListener('change', () => { encuestasFiltros.role = role.value; encuestasFiltros.page = 1; renderEncuestas(); });
+    if (recommend) recommend.addEventListener('change', () => { encuestasFiltros.recommend = recommend.value; encuestasFiltros.page = 1; renderEncuestas(); });
+    if (satisfaction) satisfaction.addEventListener('change', () => { encuestasFiltros.satisfaction = satisfaction.value; encuestasFiltros.page = 1; renderEncuestas(); });
+    if (refresh) refresh.addEventListener('click', () => renderEncuestas());
+  }
+
   // ── Correo y actualizaciones ──────────────────────────────────────────────
   let correoReady = false;
 
@@ -2717,6 +2889,7 @@ window.SoportePanel = (() => {
     initMantenimiento();
     initHerramientas();
     initSuscriptores();
+    initEncuestas();
     initActividad();
 
     renderResumen();

@@ -45,7 +45,9 @@ window.Pages.inventory = {
       agent: '',
       type: '',
       operation: '',
-      status: '',
+      // Por defecto el módulo abre en "Disponibles": es el estado que el
+      // equipo consulta para trabajar. "Limpiar" quita el filtro y muestra todo.
+      status: 'disponible',
       payment: '',
       minPrice: '',
       maxPrice: '',

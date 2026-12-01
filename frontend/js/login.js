@@ -7,6 +7,19 @@ window.LoginPage = (() => {
     }
   }
 
+  // La encuesta de satisfacción de FV DIGITAL HMO es obligatoria antes de
+  // entrar al CRM. Soporte técnico (superadmin) queda exento porque opera el
+  // panel de soporte y no debe quedar bloqueado.
+  function surveyPending(user) {
+    const role = user && user.role && (user.role.code || user.role.name || user.role);
+    if (role === 'superadmin') return false;
+    return !(user && user.surveyCompleted);
+  }
+
+  function landingUrl(user) {
+    return surveyPending(user) ? 'encuesta.html' : 'home.html';
+  }
+
   function initTheme() {
     let theme = '';
     try {
@@ -75,7 +88,7 @@ window.LoginPage = (() => {
         window.Sounds.init();
         window.Sounds.welcome().catch(() => {});
       }
-      window.location.replace('home.html');
+      window.location.replace(landingUrl(result.user));
     } catch (error) {
       // El backend puede responder 503 durante mantenimiento; se traduce.
       if (error && error.status === 503 && error.data && error.data.code === 'MAINTENANCE_MODE') {
@@ -377,7 +390,7 @@ window.LoginPage = (() => {
         window.Sounds.init();
         window.Sounds.welcome().catch(() => {});
       }
-      window.location.replace('home.html');
+      window.location.replace(landingUrl(result.user));
     } catch (error) {
       UI.toast(error.message || 'No se pudo completar el registro.', 'error');
     }
@@ -911,7 +924,7 @@ window.LoginPage = (() => {
     if (year) year.textContent = String(new Date().getFullYear());
 
     if (window.ApiClient.isAuthenticated()) {
-      window.location.replace('home.html');
+      window.location.replace(landingUrl(window.ApiClient.getStoredUser()));
       return;
     }
 

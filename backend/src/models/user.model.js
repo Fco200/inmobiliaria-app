@@ -45,6 +45,10 @@ const userSchema = new mongoose.Schema(
     joinedAt: { type: Date, default: Date.now },
     lastLoginAt: { type: Date, default: null },
     hasCompletedOnboarding: { type: Boolean, default: false },
+    // Fecha en la que el usuario respondió la encuesta obligatoria de
+    // satisfacción de FV DIGITAL HMO. Mientras sea null, el CRM le pide
+    // responderla antes de seguir usando los módulos.
+    surveyCompletedAt: { type: Date, default: null },
     // Ya respondió la pregunta de "recibir noticias por correo" en la bienvenida.
     newsletterPrompted: { type: Boolean, default: false },
     // Código de recuperación de contraseña (se guarda solo el hash, con vencimiento).

@@ -34,7 +34,7 @@ window.LandingPage = (() => {
     const asesor = PS.asesorOf(p);
     const waPhone = (asesor && asesor.phone) || PS.state.whatsapp;
     const wa = waPhone
-      ? `<a class="btn btn-wa btn-sm" href="${PS.whatsappLink(`Hola, me interesa la propiedad: ${PS.label(p)} en ${place} (${op}). ¿Pueden darme más información?`, waPhone)}" target="_blank" rel="noopener">&#128172; WhatsApp</a>`
+      ? `<a class="btn btn-wa btn-sm" href="${PS.whatsappLink(`Hola, me interesa la propiedad: ${PS.label(p)} en ${place} (${op}). ¿Pueden darme más información?\n\nVisita nuestro sitio: https://inmobles.com`, waPhone)}" target="_blank" rel="noopener">&#128172; WhatsApp</a>`
       : '';
     return `
       <article class="card landing-card">

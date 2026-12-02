@@ -9,7 +9,7 @@
 //   · Datos clave ampliados (folio, precio, operación, superficies, pagos…).
 //   · Descripción completa respetando los saltos de línea originales.
 //   · Contacto del asesor que COMPARTE: nombre, teléfono, correo, ID de usuario
-//     del CRM y un código QR con la ficha pública.
+//     del CRM y un código QR con el sitio oficial (inmobles.com).
 //
 // Uso:
 //   const pdf = await PropertyPdf.build({ property, asesor, fotos });
@@ -726,21 +726,23 @@ window.PropertyPdf = (() => {
       doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
       doc.text('Atendido por asesor de INMOBLES', margin + 18, contactoY);
 
-      // QR con la ficha pública (si tenemos el QR y el id de la propiedad).
+      // QR al sitio oficial. La ficha compartida NO enlaza a una propiedad
+      // específica: invita al catálogo de inmobles.com.
       if (qrWanted) {
         try {
-          const qrTarget = `https://inmobles.com/propiedades.html?propId=${encodeURIComponent(prop._id)}`;
+          const qrTarget = 'https://inmobles.com';
           const qrData = await window.PublicQR.dataUrl(qrTarget, 240);
           if (qrData) {
             const qx = pageW - margin - qrSize - 16;
             const qy = y + 18;
             doc.setFillColor(255, 255, 255);
-            doc.roundedRect(qx - 4, qy - 4, qrSize + 8, qrSize + 30, 6, 6, 'F');
+            doc.roundedRect(qx - 4, qy - 4, qrSize + 8, qrSize + 40, 6, 6, 'F');
             doc.addImage(qrData, 'PNG', qx, qy, qrSize, qrSize);
             doc.setFontSize(7.8);
             doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-            doc.text('Escanea para ver', qx + qrSize / 2, qy + qrSize + 12, { align: 'center' });
-            doc.text('más detalles', qx + qrSize / 2, qy + qrSize + 22, { align: 'center' });
+            doc.text('Visita nuestro', qx + qrSize / 2, qy + qrSize + 12, { align: 'center' });
+            doc.text('catálogo en', qx + qrSize / 2, qy + qrSize + 21, { align: 'center' });
+            doc.text('inmobles.com', qx + qrSize / 2, qy + qrSize + 30, { align: 'center' });
           }
         } catch (e) { /* el QR es opcional */ }
       }
@@ -758,7 +760,7 @@ window.PropertyPdf = (() => {
       doc.setFontSize(8);
       doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
       doc.text(
-        `INMOBLES | Generado desde el CRM · ${new Date().toLocaleDateString('es-MX', { timeZone: 'America/Hermosillo' })}${asesorNombre ? ` · ${asesorNombre}` : ''}`,
+        `INMOBLES | inmobles.com | Generado desde el CRM · ${new Date().toLocaleDateString('es-MX', { timeZone: 'America/Hermosillo' })}${asesorNombre ? ` · ${asesorNombre}` : ''}`,
         margin,
         pageH - 16
       );

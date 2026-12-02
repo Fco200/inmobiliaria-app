@@ -49,7 +49,7 @@ window.PropiedadesPage = (() => {
           <div class="landing-card-actions">
             <button class="btn btn-primary btn-sm" type="button" data-detail data-id="${record._id}">Ver detalle</button>
             ${waPhone
-              ? `<a class="btn btn-secondary btn-sm" href="${PS.whatsappLink(`Hola, me interesa el inmueble: ${type} en ${place} (${op}). ¿Pueden darme más información?`, waPhone)}" target="_blank" rel="noopener">WhatsApp</a>`
+              ? `<a class="btn btn-secondary btn-sm" href="${PS.whatsappLink(`Hola, me interesa el inmueble: ${type} en ${place} (${op}). ¿Pueden darme más información?\n\nVisita nuestro sitio: https://inmobles.com`, waPhone)}" target="_blank" rel="noopener">WhatsApp</a>`
               : ''}
           </div>
         </div>
@@ -178,7 +178,7 @@ window.PropiedadesPage = (() => {
     const asesorBlock = asesor
       ? `<p class="landing-card-asesor" style="margin:8px 0 0;">&#128100; Asesor: <strong>${UI.escapeHtml(asesor.name)}</strong>${asesor.phone ? ` · &#128222; ${UI.escapeHtml(asesor.phone)}` : ''}</p>`
       : '';
-    const waMsg = `Hola, me interesa: ${type} en ${place} (${op}). Precio publicado: ${Format.currency(record.price)}`;
+    const waMsg = `Hola, me interesa: ${type} en ${place} (${op}). Precio publicado: ${Format.currency(record.price)}\n\nVisita nuestro sitio: https://inmobles.com`;
     const ownWa = waPhone ? PS.whatsappLink(waMsg, waPhone) : '';
 
     UI.openModal({

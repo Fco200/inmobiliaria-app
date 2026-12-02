@@ -8,9 +8,9 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-test('la versión 2.44 destaca la actualización «la buena» y su banner', () => {
+test('la versión 2.45 destaca la actualización «la buena» y su banner configurable', () => {
   const meta = JSON.parse(read('backend', 'version.json'));
-  assert.equal(meta.version, '2.44');
+  assert.equal(meta.version, '2.45');
   assert.equal(meta.date, '2026-12-01');
   assert.ok(meta.spotlight, 'debe existir una novedad destacada');
   // Se conserva el tipo soportado por el modal para no romper la mini guía.
@@ -21,7 +21,7 @@ test('la versión 2.44 destaca la actualización «la buena» y su banner', () =
   assert.equal(meta.spotlight.steps.length, 3);
   assert.match(meta.spotlight.steps[0].text, /inicio del CRM/);
   assert.match(meta.spotlight.steps[1].text, /encuesta FV DIGITAL HMO/);
-  assert.match(meta.spotlight.steps[2].text, /5 segundos.*3\.5 segundos/);
+  assert.match(meta.spotlight.steps[2].text, /Soporte.*Banner/i);
   assert.ok(meta.notes.some((n) => /ya disponible/i.test(n)));
   assert.ok(meta.notes.some((n) => /banner de lanzamiento/i.test(n)));
   assert.ok(meta.notes.some((n) => /una sola vez por usuario/i.test(n)));

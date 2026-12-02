@@ -113,6 +113,31 @@ test('compartir una propiedad ya no incluye un enlace que no lleva a ningún lad
   assert.match(advisorPage, /PS\.whatsappLink\(waMsg, waPhone\)/, 'la ficha del asesor sigue ofreciendo WhatsApp sin enlace');
 });
 
+test('al compartir una propiedad el mensaje y el PDF invitan a inmobles.com (sin enlace a la ficha)', () => {
+  const generator = read('frontend', 'js', 'components', 'whatsappGenerator.js');
+  const pdf = read('frontend', 'js', 'components', 'propertyPdf.js');
+  const landing = read('frontend', 'pages', 'landing', 'landing.js');
+  const catalog = read('frontend', 'pages', 'propiedades', 'propiedades.js');
+  const crm = read('frontend', 'pages', 'properties', 'properties.js');
+
+  // Mensaje de WhatsApp: sitio oficial, nunca la ficha de la propiedad.
+  assert.match(generator, /const SITE_URL = 'https:\/\/inmobles\.com'/);
+  assert.match(generator, /lines\.push\(`Visita nuestro sitio: \$\{SITE_URL\}`\)/);
+  assert.doesNotMatch(generator, /propiedades\.html\?prop|propId=|propertyLink/);
+
+  // PDF: el QR y el pie apuntan al sitio oficial.
+  assert.match(pdf, /const qrTarget = 'https:\/\/inmobles\.com'/);
+  assert.match(pdf, /doc\.text\('inmobles\.com'/);
+  assert.match(pdf, /INMOBLES \| inmobles\.com/);
+  assert.doesNotMatch(pdf, /propiedades\.html\?propId/);
+
+  // Mismas reglas para los botones de WhatsApp de landing, catálogo y CRM.
+  for (const [name, source] of [['landing', landing], ['catálogo', catalog], ['CRM', crm]]) {
+    assert.match(source, /https:\/\/inmobles\.com/, `${name}: el mensaje debe incluir el sitio oficial`);
+    assert.doesNotMatch(source, /Visita nuestro sitio[^\n]*propiedades\.html/, `${name}: no debe enlazar a la ficha`);
+  }
+});
+
 test('el login ya no muestra el aviso de actualizar la app', () => {
   const loginHtml = read('frontend', 'index.html');
   const loginJs = read('frontend', 'js', 'login.js');

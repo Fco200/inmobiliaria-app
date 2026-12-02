@@ -107,7 +107,7 @@ window.Pages.properties = {
     };
 
     // Enlace wa.me de respaldo para una propiedad (solo si no hay PDF).
-    const waHref = (record) => waLink(`Hola, me interesa la propiedad: ${record.type || ''} en ${record.zone || record.city || ''} (${operationLabel(record.operationType)}).`);
+    const waHref = (record) => waLink(`Hola, me interesa la propiedad: ${record.type || ''} en ${record.zone || record.city || ''} (${operationLabel(record.operationType)}).\n\nVisita nuestro sitio: https://inmobles.com`);
 
     // Imagen por defecto (SVG) cuando una propiedad no tiene fotografías.
     const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
@@ -177,7 +177,7 @@ window.Pages.properties = {
           ${record.description ? `<div class="card" style="margin-top:12px;"><h4 style="margin:0 0 6px;">Descripción</h4><p class="preserve-lines" style="margin:0;">${UI.escapeHtml(record.description)}</p></div>` : ''}
         `,
         footer: `
-          ${window.WhatsAppGenerator ? '<button class="btn btn-success" type="button" data-share-wa>&#128172;&nbsp; Compartir (PDF)</button>' : (waLink(`Hola, me interesa la propiedad: ${record.type || ''} en ${record.zone || record.city || ''} (${operationLabel(record.operationType)}).`) ? `<a class="btn btn-success" target="_blank" rel="noopener" href="${waLink(`Hola, me interesa la propiedad: ${record.type || ''} en ${record.zone || record.city || ''} (${operationLabel(record.operationType)}).`)}">&#128172;&nbsp; WhatsApp</a>` : '')}
+          ${window.WhatsAppGenerator ? '<button class="btn btn-success" type="button" data-share-wa>&#128172;&nbsp; Compartir (PDF)</button>' : (waHref(record) ? `<a class="btn btn-success" target="_blank" rel="noopener" href="${waHref(record)}">&#128172;&nbsp; WhatsApp</a>` : '')}
           ${photos.length > 1 ? `<button class="btn btn-secondary" type="button" data-gallery>Fotografías</button>` : ''}
           <button class="btn btn-secondary" type="button" data-history>Historial</button>
           ${openPropertyForm ? `<button class="btn btn-primary" type="button" data-edit-detail>Editar</button>` : ''}

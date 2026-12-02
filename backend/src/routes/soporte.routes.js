@@ -3,6 +3,7 @@
 const { Router } = require('express');
 const rateLimit = require('express-rate-limit');
 const { protect, authorize } = require('../middlewares/auth');
+const { upload, verifyUpload, uploadErrorHandler } = require('../middlewares/upload');
 const {
   soporteLogin,
   soporteSolicitarCodigo,
@@ -16,6 +17,9 @@ const {
   listarRoles,
   listarConfig,
   guardarConfig,
+  estadoBanner,
+  guardarBanner,
+  subirImagenBanner,
   listarSoporteConfig,
   guardarSoporteConfig,
   resumenSistema,
@@ -110,6 +114,19 @@ router.get('/roles-permisos', requireSoporte, listarRolesPermisos);
 // Configuración global
 router.get('/config', requireSoporte, listarConfig);
 router.put('/config', requireSoporte, guardarConfig);
+
+// Banner de actualización: activar/desactivar, imagen fija o rotación de
+// imágenes. La subida usa el mismo almacenamiento persistente que las fotos.
+router.get('/banner', requireSoporte, estadoBanner);
+router.put('/banner', requireSoporte, guardarBanner);
+router.post(
+  '/banner/imagen',
+  requireSoporte,
+  upload.single('imagen'),
+  uploadErrorHandler,
+  verifyUpload,
+  subirImagenBanner
+);
 
 // Datos del soporte técnico (edición exclusiva de SUPERADMIN)
 router.get('/soporte-config', requireSoporte, listarSoporteConfig);

@@ -3,7 +3,7 @@
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('./asyncHandler');
-const { Session, Property, User, Business, Document } = require('../models');
+const { Session, Property, User, Business, Document, Config } = require('../models');
 const { jwtSecret } = require('../config/env');
 const { hashToken } = require('../services/session.service');
 const { BOSS_ROLES, BUSINESS_WIDE_ROLES } = require('../utils/scope');
@@ -106,6 +106,31 @@ async function businessIdForFile(fileName) {
   return businessId;
 }
 
+// Caché "¿este archivo es una imagen del banner de actualización?" El banner se
+// dibuja con <img> sin token, así que sus imágenes deben ser públicas.
+const bannerCache = new Map();
+
+async function isPublicReleaseBannerImage(fileName) {
+  const now = Date.now();
+  const cached = bannerCache.get(fileName);
+  if (cached && cached.expiresAt > now) return cached.isPublic;
+
+  let isPublic = false;
+  try {
+    const doc = await Config.findOne({ key: 'releaseBanner' }).select('value').lean();
+    const value = doc && doc.value && typeof doc.value === 'object' ? doc.value : {};
+    const names = [value.image, ...(Array.isArray(value.images) ? value.images : [])]
+      .map((url) => String(url || '').split('?')[0].split('#')[0].replace(/\\/g, '/').split('/').pop())
+      .filter(Boolean)
+      .map((name) => name.toLowerCase());
+    isPublic = names.includes(String(fileName).toLowerCase());
+  } catch (error) {
+    isPublic = false;
+  }
+  bannerCache.set(fileName, { isPublic, expiresAt: now + CACHE_TTL });
+  return isPublic;
+}
+
 // Un asesor solo puede ver/descargar documentos del negocio en el que está
 // registrado (captador o asesor de cliente). Dirección, administración,
 // gerencia, asistencia y escrituración conservan acceso operativo.
@@ -170,6 +195,9 @@ const fileAuth = asyncHandler(async (req, res, next) => {
     return next();
   }
   if (fileName && (await isPublicUserPhoto(fileName))) {
+    return next();
+  }
+  if (fileName && (await isPublicReleaseBannerImage(fileName))) {
     return next();
   }
 

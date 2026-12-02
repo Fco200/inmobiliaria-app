@@ -80,6 +80,7 @@ window.SoportePanel = (() => {
       else renderEncuestas();
     }
     if (tab === 'correo') initCorreo();
+    if (tab === 'banner') renderBanner();
   }
 
   // ── Pestaña Usuarios ──────────────────────────────────────────────────────
@@ -2821,6 +2822,246 @@ window.SoportePanel = (() => {
     } catch (error) {
       box.className = '';
       box.innerHTML = `<div class="alert show alert-error">${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  // ── Pestaña Banner de actualización ───────────────────────────────────────
+  let bannerState = null;
+
+  function bannerAttr(value) {
+    return escapeHtml(value == null ? '' : String(value)).replace(/"/g, '&quot;');
+  }
+
+  // Las imágenes recién subidas aún no están referenciadas por la config del
+  // banner, así que /uploads las protege. En la vista previa del panel se pasa
+  // el token de soporte; al guardar quedan públicas para el banner del CRM.
+  function bannerPreviewUrl(url) {
+    const value = String(url || '');
+    if (!value || !/^\/uploads\//i.test(value)) return value;
+    let token = '';
+    try { token = localStorage.getItem('soporte_token') || ''; } catch (e) { /* ignore */ }
+    if (!token) return value;
+    return `${value}${value.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+  }
+
+  function bannerImages(state) {
+    const list = Array.isArray(state && state.images) ? state.images.filter(Boolean) : [];
+    if (list.length) return list;
+    return state && state.image ? [state.image] : [];
+  }
+
+  function setBannerAlertMessage(message, type) {
+    const box = document.getElementById('banner-save-alert');
+    if (!box) return;
+    if (!message) { hideAlert(box); return; }
+    showAlert(box, message, type || 'info');
+  }
+
+  async function renderBanner() {
+    const box = document.getElementById('banner-container');
+    if (!box) return;
+    box.className = 'sp-loading';
+    box.innerHTML = '<span class="spinner"></span> Cargando banner…';
+    try {
+      bannerState = await window.API.soporte.banner();
+      renderBannerForm();
+    } catch (error) {
+      box.className = '';
+      box.innerHTML = `<div class="alert show alert-error">${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  function renderBannerForm() {
+    const box = document.getElementById('banner-container');
+    if (!box || !bannerState) return;
+
+    const state = bannerState;
+    const mode = state.mode === 'rotating' ? 'rotating' : 'single';
+    const images = bannerImages(state);
+    const singleSrc = state.image || '/BANNERAPP-NUEVA.png';
+    const visible = Boolean(state.visible);
+
+    const thumbs = images.length
+      ? images.map((url, index) => `
+          <div style="position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#140c1e;">
+            <img src="${bannerAttr(bannerPreviewUrl(url))}" alt="Imagen ${index + 1}" style="display:block;width:100%;height:110px;object-fit:cover;">
+            <button class="btn btn-danger btn-sm" type="button" data-banner-remove="${index}" style="position:absolute;top:6px;right:6px;padding:2px 7px;font-size:11px;">Quitar</button>
+          </div>`).join('')
+      : '<div style="color:var(--text-muted);font-size:12px;padding:10px 0;">Aún no hay imágenes cargadas en el modo rotativo.</div>';
+
+    box.className = '';
+    box.innerHTML = `
+      <div class="sp-card">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div style="flex:1 1 320px;">
+            <h3 style="margin-bottom:4px;color:var(--gold);">&#128444;&#65039; Estado del banner</h3>
+            <p style="color:var(--text-muted);font-size:12px;margin:0;">${visible ? 'El banner está <b>visible</b> ahora mismo al entrar al CRM.' : 'El banner está <b>oculto</b> o todavía no llega la fecha de lanzamiento.'} Fecha de lanzamiento: ${escapeHtml(state.releaseAtLocal || state.releaseAt || '—')}.</p>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);white-space:nowrap;">
+            <input id="banner-enabled" type="checkbox" ${state.enabled ? 'checked' : ''} style="width:auto;accent-color:var(--gold);"> Mostrar banner
+          </label>
+        </div>
+        <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text);">
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input id="banner-always" type="checkbox" ${state.alwaysShow !== false ? 'checked' : ''} style="width:auto;accent-color:var(--gold);">
+            Mostrar siempre al entrar al CRM (sin esperar a que el usuario lo haya visto)
+          </label>
+        </div>
+        <div id="banner-alert" class="alert" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="sp-card">
+        <h3 style="margin-bottom:6px;color:var(--gold);">&#127912; Imagen y modo</h3>
+        <p style="color:var(--text-muted);font-size:12px;margin:0 0 14px;">Elige una imagen fija o carga varias para mostrarlas una tras otra. Formatos permitidos: JPG, PNG, WEBP, GIF, BMP, AVIF, TIFF o HEIC (máx. 15 MB por imagen).</p>
+
+        <div class="fgroup" style="max-width:320px;">
+          <label for="banner-mode">Modo del banner</label>
+          <select id="banner-mode">
+            <option value="single" ${mode === 'single' ? 'selected' : ''}>Una imagen fija</option>
+            <option value="rotating" ${mode === 'rotating' ? 'selected' : ''}>Varias imágenes en rotación</option>
+          </select>
+        </div>
+
+        <div id="banner-single" style="margin-top:14px;${mode === 'single' ? '' : 'display:none;'}">
+          <div style="display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:14px;align-items:start;">
+            <img id="banner-single-preview" src="${bannerAttr(bannerPreviewUrl(singleSrc))}" alt="Vista previa" style="display:block;width:100%;max-height:220px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#140c1e;">
+            <div>
+              <div class="fgroup">
+                <label for="banner-image-url">Imagen fija (ruta o URL)</label>
+                <input id="banner-image-url" type="text" value="${bannerAttr(singleSrc)}" placeholder="/uploads/imagen.jpg">
+              </div>
+              <div class="fgroup">
+                <label for="banner-file-single">O sube una imagen desde tu equipo</label>
+                <input id="banner-file-single" type="file" accept="image/*">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="banner-rotating" style="margin-top:14px;${mode === 'rotating' ? '' : 'display:none;'}">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;">${thumbs}</div>
+          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="fgroup" style="flex:1 1 260px;">
+              <label for="banner-file-multiple">Agregar imágenes (puedes elegir varias)</label>
+              <input id="banner-file-multiple" type="file" accept="image/*" multiple>
+            </div>
+            <div class="fgroup" style="max-width:180px;">
+              <label for="banner-rotate-ms">Segundos por imagen</label>
+              <input id="banner-rotate-ms" type="number" min="1.5" max="60" step="0.5" value="${Number(state.rotateMs || 5000) / 1000}">
+            </div>
+          </div>
+          <p style="color:var(--text-muted);font-size:12px;margin:10px 0 0;">El banner muestra cada imagen el tiempo indicado y luego continúa con la siguiente, con el mismo diseño y fundido actual.</p>
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px;">
+          <button class="btn btn-gold" id="banner-save" type="button">Guardar banner</button>
+          <button class="btn btn-ghost" id="banner-refresh" type="button">Recargar</button>
+        </div>
+        <div id="banner-save-alert" class="alert" style="margin-top:12px;"></div>
+      </div>
+    `;
+
+    const modeEl = document.getElementById('banner-mode');
+    const singleBox = document.getElementById('banner-single');
+    const rotatingBox = document.getElementById('banner-rotating');
+    if (modeEl) {
+      modeEl.addEventListener('change', () => {
+        const isRotating = modeEl.value === 'rotating';
+        if (singleBox) singleBox.style.display = isRotating ? 'none' : '';
+        if (rotatingBox) rotatingBox.style.display = isRotating ? '' : 'none';
+      });
+    }
+
+    const urlEl = document.getElementById('banner-image-url');
+    const preview = document.getElementById('banner-single-preview');
+    if (urlEl && preview) {
+      urlEl.addEventListener('input', () => {
+        preview.src = bannerPreviewUrl(urlEl.value.trim() || '/BANNERAPP-NUEVA.png');
+      });
+    }
+
+    const singleFile = document.getElementById('banner-file-single');
+    if (singleFile) {
+      singleFile.addEventListener('change', async () => {
+        const file = singleFile.files && singleFile.files[0];
+        if (!file) return;
+        await uploadBannerImages([file], 'single');
+      });
+    }
+
+    const multipleFile = document.getElementById('banner-file-multiple');
+    if (multipleFile) {
+      multipleFile.addEventListener('change', async () => {
+        const files = Array.from(multipleFile.files || []);
+        if (!files.length) return;
+        await uploadBannerImages(files, 'multiple');
+      });
+    }
+
+    box.querySelectorAll('[data-banner-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const index = Number(btn.dataset.bannerRemove);
+        bannerState.images = bannerImages(bannerState).filter((_, i) => i !== index);
+        renderBannerForm();
+        setBannerAlertMessage('Imagen quitada de la lista. Guarda para aplicar el cambio.', 'info');
+      });
+    });
+
+    const save = document.getElementById('banner-save');
+    if (save) {
+      save.addEventListener('click', async () => {
+        const selectedMode = document.getElementById('banner-mode').value === 'rotating' ? 'rotating' : 'single';
+        const rotateEl = document.getElementById('banner-rotate-ms');
+        const payload = {
+          enabled: document.getElementById('banner-enabled').checked,
+          alwaysShow: document.getElementById('banner-always').checked,
+          mode: selectedMode,
+        };
+        if (selectedMode === 'rotating') {
+          payload.images = bannerImages(bannerState);
+          if (rotateEl) payload.rotateMs = Number(rotateEl.value || 5) * 1000;
+        } else {
+          payload.image = document.getElementById('banner-image-url').value.trim();
+        }
+
+        save.disabled = true;
+        setBannerAlertMessage('Guardando banner…', 'info');
+        try {
+          bannerState = await window.API.soporte.guardarBanner(payload);
+          renderBannerForm();
+          setBannerAlertMessage('Banner guardado. Los cambios se aplican al instante en el CRM.', 'success');
+        } catch (error) {
+          setBannerAlertMessage(error.message, 'error');
+        } finally {
+          save.disabled = false;
+        }
+      });
+    }
+
+    const refresh = document.getElementById('banner-refresh');
+    if (refresh) refresh.addEventListener('click', renderBanner);
+  }
+
+  async function uploadBannerImages(files, target) {
+    if (!bannerState) return;
+    bannerState.mode = target === 'single' ? 'single' : 'rotating';
+    setBannerAlertMessage('Subiendo imagen…', 'info');
+    try {
+      for (const file of files) {
+        const data = await window.API.soporte.subirImagenBanner(file);
+        if (!data || !data.url) continue;
+        if (target === 'single') {
+          bannerState.image = data.url;
+        } else {
+          const list = bannerImages(bannerState);
+          if (!list.includes(data.url)) list.push(data.url);
+          bannerState.images = list;
+        }
+      }
+      renderBannerForm();
+      setBannerAlertMessage('Imagen cargada. Guarda el banner para aplicarla.', 'success');
+    } catch (error) {
+      setBannerAlertMessage(error.message, 'error');
     }
   }
 

@@ -1,11 +1,13 @@
 {
-  "version": "2.44",
+  "version": "2.45",
   "channel": "estable",
-  "title": "Actualización 2.44 — La buena",
+  "title": "Actualización 2.45 — Banner configurable",
   "date": "2026-12-01",
   "notes": [
-    "Actualización «la buena» ya disponible: el banner de lanzamiento se muestra al entrar al CRM.",
-    "Al entrar al CRM verás el banner de lanzamiento con la imagen de la actualización; se muestra una sola vez por usuario, primero 5 segundos quieto y luego se desvanece lentamente en 3.5 segundos.",
+    "Actualización 2.45 ya disponible: el banner de lanzamiento ahora se administra desde el panel de Soporte.",
+    "Desde Soporte → Banner puedes activar o desactivar el banner, cambiar la imagen fija y cargar varias imágenes para que se vayan mostrando en rotación con el mismo diseño.",
+    "El banner puede aparecer siempre al entrar al CRM (configuración especial) y ya no depende de la marca de «visto» del navegador; también puedes volver al modo de mostrarlo una sola vez por usuario.",
+    "El panel de Soporte permite subir imágenes JPG, PNG, WEBP, GIF, BMP, AVIF, TIFF o HEIC y ajustar los segundos que permanece cada imagen en rotación.",
     "Si todavía no respondiste la encuesta FV DIGITAL HMO, pasas por ella y al terminar ves el banner antes de regresar al inicio; si ya la respondiste, lo ves directo al entrar.",
     "El banner se adapta a PC, tablet, celular y PWA: la imagen completa se muestra centrada sin recortar su contenido.",
     "El aviso de nueva versión llega por notificación push y dentro de la app, y Soporte puede relanzarlo cuando lo necesite.",
@@ -17,15 +19,15 @@
   "spotlight": {
     "type": "reports-tabs",
     "icon": "&#127881;",
-    "badge": "NUEVO EN 2.44",
+    "badge": "NUEVO EN 2.45",
     "title": "LA ACTUALIZACIÓN LA BUENA YA LLEGÓ",
-    "lead": "Ya está disponible. Al entrar verás el banner de lanzamiento (o al terminar la encuesta, si aún no la respondiste).",
+    "lead": "Ya está disponible. Configura el banner desde Soporte → Banner y decide si quieres una imagen fija o varias en rotación.",
     "cta": "VER INICIO",
     "href": "home.html",
     "steps": [
       { "text": "Clic aquí para entrar al inicio del CRM", "href": "home.html" },
       { "text": "Si aún no respondiste la encuesta FV DIGITAL HMO, respóndela y verás el banner al terminar", "href": "encuesta.html" },
-      { "text": "El banner se ve quieto 5 segundos y se desvanece en 3.5 segundos", "href": "actualizaciones.html" }
+      { "text": "En Soporte → Banner puedes activar, desactivar, cambiar la imagen o cargar varias en rotación", "href": "actualizaciones.html" }
     ]
   }
 }

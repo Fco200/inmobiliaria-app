@@ -416,14 +416,40 @@ function richTitle(title) {
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="es-MX" sz="1300" b="1"/><a:t>${xmlText(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`;
 }
 
-function catXml(categories) {
-  const pts = categories.map((value, index) => `<c:pt idx="${index}"><c:v>${xmlText(value)}</c:v></c:pt>`).join('');
-  return `<c:cat><c:strLit><c:ptCount val="${categories.length}"/>${pts}</c:strLit></c:cat>`;
+// Referencia absoluta a un rango de la hoja oculta de datos. Se entrecomilla
+// el nombre porque puede llevar espacios ("DATOS GRAFICAS").
+function sheetRange(sheetName, range) {
+  return `'${String(sheetName || '').replace(/'/g, "''")}'!${range}`;
 }
 
-function valXml(values, numberFormat) {
-  const pts = values.map((value, index) => `<c:pt idx="${index}"><c:v>${Number(value) || 0}</c:v></c:pt>`).join('');
-  return `<c:val><c:numLit><c:formatCode>${xmlText(numberFormat || 'General')}</c:formatCode><c:ptCount val="${values.length}"/>${pts}</c:numLit></c:val>`;
+// Las gráficas se enlazan a celdas reales (strRef/numRef) en vez de llevar sólo
+// datos literales. Excel, Excel en línea, WPS y visores móviles dibujan de
+// forma confiable las series cuando apuntan a un rango, y la caché incluida
+// permite ver los valores aun antes de que el visor recalcule.
+function catXml(categories, ref, sheetName) {
+  const list = Array.isArray(categories) ? categories : [];
+  const pts = list.map((value, index) => `<c:pt idx="${index}"><c:v>${xmlText(value)}</c:v></c:pt>`).join('');
+  const cache = `<c:strCache><c:ptCount val="${list.length}"/>${pts}</c:strCache>`;
+  if (ref) return `<c:cat><c:strRef><c:f>${xmlText(sheetRange(sheetName, ref))}</c:f>${cache}</c:strRef></c:cat>`;
+  return `<c:cat><c:strLit><c:ptCount val="${list.length}"/>${pts}</c:strLit></c:cat>`;
+}
+
+function valXml(values, numberFormat, ref, sheetName) {
+  const list = Array.isArray(values) ? values : [];
+  const pts = list.map((value, index) => `<c:pt idx="${index}"><c:v>${Number(value) || 0}</c:v></c:pt>`).join('');
+  const format = xmlText(numberFormat || 'General');
+  const cache = `<c:numCache><c:formatCode>${format}</c:formatCode><c:ptCount val="${list.length}"/>${pts}</c:numCache>`;
+  if (ref) return `<c:val><c:numRef><c:f>${xmlText(sheetRange(sheetName, ref))}</c:f>${cache}</c:numRef></c:val>`;
+  return `<c:val><c:numLit><c:formatCode>${format}</c:formatCode><c:ptCount val="${list.length}"/>${pts}</c:numLit></c:val>`;
+}
+
+// Nombre de la serie: también apunta a la celda del encabezado cuando existe.
+function seriesNameXml(name, ref, sheetName) {
+  const text = xmlText(name || '');
+  if (ref) {
+    return `<c:tx><c:strRef><c:f>${xmlText(sheetRange(sheetName, ref))}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${text}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+  }
+  return `<c:tx><c:v>${text}</c:v></c:tx>`;
 }
 
 function solidFill(color) {
@@ -440,17 +466,22 @@ function barChartXml(chart) {
   const catAxis = id + 1;
   const valAxis = id + 2;
   const numberFormat = chart.numberFormat || '#,##0';
+  const refs = chart.__refs || {};
+  const seriesRefs = Array.isArray(refs.series) ? refs.series : [];
 
-  const series = (chart.series || []).map((serie, index) => `
+  const series = (chart.series || []).map((serie, index) => {
+    const serieRef = seriesRefs[index] || {};
+    return `
 <c:ser>
 <c:idx val="${index}"/><c:order val="${index}"/>
-<c:tx><c:v>${xmlText(serie.name || '')}</c:v></c:tx>
+${seriesNameXml(serie.name, serieRef.name, refs.sheet)}
 ${solidFill(serie.color)}
 <c:invertIfNegative val="0"/>
 ${dLblsXml(chart.showValues)}
-${catXml(chart.categories || [])}
-${valXml(serie.values || [], serie.numberFormat || numberFormat)}
-</c:ser>`).join('');
+${catXml(chart.categories || [], refs.cat, refs.sheet)}
+${valXml(serie.values || [], serie.numberFormat || numberFormat, serieRef.values, refs.sheet)}
+</c:ser>`;
+  }).join('');
 
   const legend = (chart.series || []).length > 1 || chart.legend
     ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
@@ -491,6 +522,8 @@ ${legend}
 function pieChartXml(chart) {
   const categories = chart.categories || [];
   const serie = (chart.series || [])[0] || { values: [], color: '1D4E6C' };
+  const refs = chart.__refs || {};
+  const serieRef = (Array.isArray(refs.series) && refs.series[0]) || {};
   const colors = chart.colors || ['1D4E6C', 'C9A227', '1B7F4B', 'B91C1C', '64748B', '7C3AED'];
   const points = categories.map((_, index) => `
 <c:dPt><c:idx val="${index}"/><c:bubble3D val="0"/>${solidFill(colors[index % colors.length])}</c:dPt>`).join('');
@@ -506,11 +539,11 @@ ${richTitle(chart.title)}
 <c:varyColors val="1"/>
 <c:ser>
 <c:idx val="0"/><c:order val="0"/>
-<c:tx><c:v>${xmlText(serie.name || '')}</c:v></c:tx>
+${seriesNameXml(serie.name, serieRef.name, refs.sheet)}
 ${points}
 <c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="1"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="1"/></c:dLbls>
-${catXml(categories)}
-${valXml(serie.values || [], chart.numberFormat || '#,##0')}
+${catXml(categories, refs.cat, refs.sheet)}
+${valXml(serie.values || [], chart.numberFormat || '#,##0', serieRef.values, refs.sheet)}
 </c:ser>
 <c:firstSliceAng val="0"/>
 </c:pieChart>
@@ -550,6 +583,74 @@ ${anchors}
 </xdr:wsDr>`;
 }
 
+// Hoja oculta con los datos de todas las gráficas del libro. Cada gráfica usa
+// un bloque: encabezado (categoría + nombre de cada serie) y una fila por punto.
+// Devuelve la hoja y deja en cada chart.__refs el rango exacto al que apuntar.
+function buildChartDataSheet(prepared, sheetName) {
+  const rows = [];
+  prepared.forEach((sheet) => {
+    (sheet.charts || []).forEach((chart) => {
+      const series = Array.isArray(chart.series) ? chart.series : [];
+      const categories = Array.isArray(chart.categories) ? chart.categories.slice() : [];
+      const length = Math.max(
+        1,
+        categories.length,
+        ...series.map((serie) => (Array.isArray(serie.values) ? serie.values.length : 0))
+      );
+      while (categories.length < length) categories.push(String(categories.length + 1));
+      chart.categories = categories;
+
+      series.forEach((serie) => {
+        const values = Array.isArray(serie.values) ? serie.values : [];
+        serie.values = Array.from({ length }, (_, index) => Number(values[index]) || 0);
+      });
+
+      rows.push({
+        height: 18,
+        cells: [
+          { v: 'Categoría', s: 'headerLeft' },
+          ...series.map((serie, index) => ({ v: serie.name || `Serie ${index + 1}`, s: 'headerLeft' })),
+        ],
+      });
+      const headerRow = rows.length; // fila 1-based para las fórmulas
+
+      for (let index = 0; index < length; index += 1) {
+        rows.push({
+          height: 15,
+          cells: [
+            { v: String(categories[index] == null ? '' : categories[index]) },
+            ...series.map((serie) => ({ v: Number(serie.values[index]) || 0 })),
+          ],
+        });
+      }
+
+      const firstRow = headerRow + 1;
+      const lastRow = headerRow + length;
+      const col = (index) => columnName(index);
+      chart.__refs = {
+        sheet: sheetName,
+        cat: `$${col(0)}$${firstRow}:$${col(0)}$${lastRow}`,
+        series: series.map((_, index) => ({
+          name: `$${col(index + 1)}$${headerRow}`,
+          values: `$${col(index + 1)}$${firstRow}:$${col(index + 1)}$${lastRow}`,
+        })),
+      };
+
+      rows.push({ height: 8, cells: [] });
+    });
+  });
+
+  return {
+    name: sheetName,
+    hidden: true,
+    freezeRows: 0,
+    columns: [28, ...Array(12).fill(16)],
+    rows,
+    charts: [],
+    tables: [],
+  };
+}
+
 // ── Libro ───────────────────────────────────────────────────────────────────
 function safeSheetName(name, used) {
   let base = String(name || 'Hoja').replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Hoja';
@@ -576,6 +677,15 @@ function buildWorkbook(sheets) {
     index,
   }));
 
+  // Todas las gráficas se alimentan de una hoja oculta con rangos reales.
+  // Así el archivo se dibuja igual en Excel de escritorio, Excel en línea y
+  // visores móviles, que suelen ignorar las gráficas con datos literales.
+  const hasCharts = prepared.some((sheet) => sheet.charts.length > 0);
+  if (hasCharts) {
+    const dataSheetName = safeSheetName('DATOS GRAFICAS', used);
+    prepared.push(buildChartDataSheet(prepared, dataSheetName));
+  }
+
   const entries = [];
   const contentTypeOverrides = [
     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
@@ -591,7 +701,8 @@ function buildWorkbook(sheets) {
   prepared.forEach((sheet, sheetIndex) => {
     const sheetId = sheetIndex + 1;
     const relId = `rId${sheetId}`;
-    workbookSheets.push(`<sheet name="${xmlAttr(sheet.name)}" sheetId="${sheetId}" r:id="${relId}"/>`);
+    const state = sheet.hidden ? ' state="hidden"' : '';
+    workbookSheets.push(`<sheet name="${xmlAttr(sheet.name)}" sheetId="${sheetId}" r:id="${relId}"${state}/>`);
     workbookRels.push(`<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheetId}.xml"/>`);
     contentTypeOverrides.push(`<Override PartName="/xl/worksheets/sheet${sheetId}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
 

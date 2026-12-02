@@ -4,9 +4,28 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
+
+// Lee una entrada del ZIP generado por xlsx.js (local headers, deflate).
+function zipEntry(buffer, wanted) {
+  let pos = 0;
+  while (pos + 30 <= buffer.length && buffer.readUInt32LE(pos) === 0x04034b50) {
+    const compressedSize = buffer.readUInt32LE(pos + 18);
+    const nameLength = buffer.readUInt16LE(pos + 26);
+    const extraLength = buffer.readUInt16LE(pos + 28);
+    const nameStart = pos + 30;
+    const name = buffer.toString('utf8', nameStart, nameStart + nameLength);
+    const dataStart = nameStart + nameLength + extraLength;
+    if (name === wanted) {
+      return zlib.inflateRawSync(buffer.subarray(dataStart, dataStart + compressedSize)).toString('utf8');
+    }
+    pos = dataStart + compressedSize;
+  }
+  return null;
+}
 const time = require('../src/utils/report-time');
 const analytics = require('../src/utils/report-analytics');
 const { buildManagementWorkbook } = require('../src/utils/report-excel');
@@ -86,6 +105,35 @@ test('el libro incluye hojas por mes, por semana, top 5 y detalle completo con g
   assert.ok(workbook.includes(Buffer.from('xl/worksheets/sheet10.xml')), 'debe tener 10 hojas');
   assert.ok(workbook.includes(Buffer.from('xl/tables/table1.xml')), 'la hoja MESES debe tener tabla nativa');
   assert.ok(workbook.includes(Buffer.from('xl/charts/chart8.xml')), 'debe incluir varias gráficas');
+});
+
+test('las gráficas del Excel apuntan a rangos de una hoja oculta (se dibujan en cualquier visor)', () => {
+  const data = {
+    totals: { prospects: 2, appointments: 1, closures: 1, ticketsCollected: 1000, ticketsPendingAmount: 0 },
+    portfolio: { activeBusinesses: 0, pendingTickets: 0, pendingTicketsAmount: 0 },
+    byUser: [{ userName: 'Ana', prospects: 2, appointments: 1, closures: 1, ticketsCollected: 1000 }],
+    records: [
+      { type: 'Cita', at: '2026-11-03T18:00:00.000Z', asesor: 'Ana', detail: 'visita · Juan', status: 'pendiente', amount: 0 },
+      { type: 'Cobro', at: '2026-11-04T18:00:00.000Z', asesor: 'Ana', detail: 'Casa Lomas', status: 'parcial', amount: 1000 },
+    ],
+  };
+  const workbook = buildManagementWorkbook(data, { from: '2026-10-01T07:00:00.000Z', to: '2026-11-30T06:59:00.000Z' });
+
+  const workbookXml = zipEntry(workbook, 'xl/workbook.xml');
+  assert.ok(workbookXml, 'el paquete debe incluir workbook.xml');
+  assert.match(workbookXml, /name="DATOS GRAFICAS"/, 'existe la hoja oculta de datos');
+  assert.match(workbookXml, /name="DATOS GRAFICAS"[^>]*state="hidden"/, 'la hoja de datos está oculta');
+  assert.equal((workbookXml.match(/state="hidden"/g) || []).length, 1, 'sólo la hoja de datos se oculta');
+
+  const chart1 = zipEntry(workbook, 'xl/charts/chart1.xml');
+  assert.ok(chart1, 'debe existir chart1.xml');
+  assert.match(chart1, /<c:strRef>/, 'las categorías se enlazan a celdas');
+  assert.match(chart1, /<c:numRef>/, 'los valores se enlazan a celdas');
+  assert.match(chart1, /'DATOS GRAFICAS'!\$A\$2:\$A\$7/, 'la categoría usa el rango real de la hoja');
+
+  const dataSheet = zipEntry(workbook, 'xl/worksheets/sheet11.xml');
+  assert.ok(dataSheet, 'la hoja oculta de datos debe existir');
+  assert.match(dataSheet, /Prospectos|Contactos|Citas/, 'la hoja de datos guarda las categorías de las gráficas');
 });
 
 test('el reporte muestra solo el botón de Excel, top 5 por módulo y la ventana de detalle', () => {

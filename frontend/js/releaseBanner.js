@@ -56,6 +56,14 @@ window.ReleaseBanner = (() => {
     } catch (error) { /* sin almacenamiento */ }
   }
 
+  function escapeAttr(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
   async function fetchState() {
     if (stateCache) return stateCache;
     if (!window.API || !window.API.config || typeof window.API.config.releaseBanner !== 'function') return null;
@@ -115,7 +123,30 @@ window.ReleaseBanner = (() => {
         max-height: 92vh;
         object-fit: contain;
         background: #1a1026;
+        opacity: 1;
+        transition: opacity 240ms ease;
       }
+      #${OVERLAY_ID} .release-img.is-switching { opacity: 0; }
+      #${OVERLAY_ID} .release-dots {
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 7px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
+      #${OVERLAY_ID} .release-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.35);
+        transition: background 200ms ease, transform 200ms ease;
+      }
+      #${OVERLAY_ID} .release-dot.active { background: #d4af37; transform: scale(1.15); }
       #${OVERLAY_ID} .release-close {
         position: absolute;
         top: 10px;
@@ -132,6 +163,7 @@ window.ReleaseBanner = (() => {
         display: grid;
         place-items: center;
         transition: background 160ms ease, transform 160ms ease;
+        z-index: 2;
       }
       #${OVERLAY_ID} .release-close:hover { background: rgba(0, 0, 0, 0.75); transform: scale(1.05); }
       @media (max-width: 640px) {
@@ -139,13 +171,21 @@ window.ReleaseBanner = (() => {
         #${OVERLAY_ID} .release-card { width: 100%; max-height: 94vh; border-radius: 16px; }
         #${OVERLAY_ID} .release-img { max-height: 94vh; }
         #${OVERLAY_ID} .release-close { top: 6px; right: 6px; width: 34px; height: 34px; font-size: 18px; }
+        #${OVERLAY_ID} .release-dots { bottom: 8px; }
       }
       @media (prefers-reduced-motion: reduce) {
-        #${OVERLAY_ID}, #${OVERLAY_ID} .release-card { transition: opacity 200ms ease; }
+        #${OVERLAY_ID}, #${OVERLAY_ID} .release-card, #${OVERLAY_ID} .release-img { transition: opacity 200ms ease; }
         #${OVERLAY_ID} .release-card { transform: none; }
       }
     `;
     document.head.appendChild(style);
+  }
+
+  // Lista efectiva de imágenes según la configuración del backend.
+  function imageList(state) {
+    const list = Array.isArray(state.images) ? state.images.filter(Boolean) : [];
+    if (state.mode === 'rotating' && list.length) return list;
+    return [state.image || '/BANNERAPP-NUEVA.png'];
   }
 
   // Muestra el overlay y resuelve cuando termina (auto-ocultado o cerrado).
@@ -153,6 +193,9 @@ window.ReleaseBanner = (() => {
     injectStyles();
     const holdMs = Number(state.holdMs) > 0 ? Number(state.holdMs) : 5000;
     const fadeMs = Number(state.fadeMs) > 0 ? Number(state.fadeMs) : 3500;
+    const rotateMs = Number(state.rotateMs) > 0 ? Number(state.rotateMs) : 5000;
+    const images = imageList(state);
+    const rotating = state.mode === 'rotating' && images.length > 1;
 
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
@@ -161,21 +204,31 @@ window.ReleaseBanner = (() => {
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-label', 'Nueva actualización de INMOBLES');
       overlay.style.setProperty('--release-fade', `${fadeMs}ms`);
+      const dots = rotating
+        ? `<div class="release-dots">${images.map((_, i) => `<span class="release-dot${i === 0 ? ' active' : ''}"></span>`).join('')}</div>`
+        : '';
       overlay.innerHTML = `
         <div class="release-card">
           <button class="release-close" type="button" aria-label="Cerrar">&times;</button>
-          <img class="release-img" alt="Nueva actualización de INMOBLES" src="${String(state.image || '/BANNERAPP-NUEVA.png')}">
+          <img class="release-img" alt="Nueva actualización de INMOBLES" src="${escapeAttr(images[0])}">
+          ${dots}
         </div>`;
 
       let finishTimer = null;
       let fadeTimer = null;
+      let rotateTimer = null;
+      let switchTimer = null;
       let done = false;
+      let index = 0;
+      let failed = 0;
 
       const finish = () => {
         if (done) return;
         done = true;
         clearTimeout(finishTimer);
         clearTimeout(fadeTimer);
+        clearTimeout(switchTimer);
+        clearInterval(rotateTimer);
         overlay.remove();
         resolve(true);
       };
@@ -185,25 +238,68 @@ window.ReleaseBanner = (() => {
         fadeTimer = setTimeout(finish, fadeMs + 120);
       };
 
+      const markDot = (i) => {
+        overlay.querySelectorAll('.release-dot').forEach((dot, pos) => {
+          dot.classList.toggle('active', pos === i);
+        });
+      };
+
       const img = overlay.querySelector('.release-img');
+
+      // Cambia a la siguiente imagen con un fundido corto. La primera imagen ya
+      // está cargada; las siguientes se precargan para evitar parpadeos.
+      const showImage = (next, immediate) => {
+        if (done || !img) return;
+        index = ((next % images.length) + images.length) % images.length;
+        markDot(index);
+        if (immediate) {
+          img.src = images[index];
+          return;
+        }
+        img.classList.add('is-switching');
+        switchTimer = setTimeout(() => {
+          if (done) return;
+          img.src = images[index];
+          img.classList.remove('is-switching');
+        }, 240);
+      };
+
+      const advance = () => {
+        if (images.length <= 1) return;
+        showImage(index + 1, false);
+      };
+
       if (img) {
         img.addEventListener('error', () => {
-          // Sin imagen no hay nada que celebrar: se cierra sin bloquear.
-          finish();
+          failed += 1;
+          // Si una imagen no carga, se salta a la siguiente; si ya fallaron
+          // todas, se cierra sin bloquear.
+          if (failed >= images.length) {
+            finish();
+            return;
+          }
+          showImage(index + 1, true);
         });
       }
 
-      overlay.querySelector('.release-close').addEventListener('click', () => {
+      if (rotating) {
+        images.slice(1).forEach((src) => {
+          const pre = new Image();
+          pre.src = src;
+        });
+        rotateTimer = setInterval(advance, rotateMs);
+      }
+
+      const close = () => {
         overlay.classList.add('is-leaving');
         clearTimeout(finishTimer);
+        clearInterval(rotateTimer);
         fadeTimer = setTimeout(finish, fadeMs + 120);
-      });
+      };
+
+      overlay.querySelector('.release-close').addEventListener('click', close);
       overlay.addEventListener('click', (event) => {
-        if (event.target === overlay) {
-          overlay.classList.add('is-leaving');
-          clearTimeout(finishTimer);
-          fadeTimer = setTimeout(finish, fadeMs + 120);
-        }
+        if (event.target === overlay) close();
       });
 
       document.body.appendChild(overlay);
@@ -212,8 +308,10 @@ window.ReleaseBanner = (() => {
       overlay.offsetWidth;
       requestAnimationFrame(() => overlay.classList.add('is-visible'));
 
-      // 5 s visible + fundido lento controlado por CSS.
-      finishTimer = setTimeout(startFade, holdMs);
+      // Modo fijo: 5 s visible + fundido lento controlado por CSS. Modo
+      // rotativo: se muestra cada imagen una vez (rotateMs cada una) y luego se
+      // desvanece con el mismo diseño del banner.
+      finishTimer = setTimeout(startFade, rotating ? rotateMs * images.length : holdMs);
     });
   }
 
@@ -227,7 +325,12 @@ window.ReleaseBanner = (() => {
     if (!state || !state.visible) return false;
 
     const version = state.version || 'release';
-    if (hasSeen(version)) return false;
+    // `alwaysShow` (configuración especial pedida por el cliente) hace que el
+    // banner aparezca en cada entrada al CRM sin importar la marca de "visto".
+    // Si Soporte lo desactiva, se conserva el comportamiento de mostrarlo una
+    // sola vez por usuario y versión.
+    const always = state.alwaysShow !== false;
+    if (!always && hasSeen(version)) return false;
 
     // No encimar el banner con otro modal (bienvenida, guía, mantenimiento).
     if (document.querySelector(BLOCKING)) {
@@ -238,12 +341,11 @@ window.ReleaseBanner = (() => {
       }
     }
 
-    // Se marca como visto al abrirlo: una recarga a mitad del fundido no lo
-    // vuelve a mostrar.
+    // Al abrirlo se marca como visto (solo en modo "una vez por usuario"): una
+    // recarga a mitad del fundido no lo vuelve a mostrar.
     shownThisSession = true;
-    markSeen(version);
-    const overridden = { ...state, image: state.image || '/BANNERAPP-NUEVA.png' };
-    await open(overridden);
+    if (!always) markSeen(version);
+    await open(state);
     return true;
   }
 
@@ -252,7 +354,7 @@ window.ReleaseBanner = (() => {
   async function forceShow() {
     const state = await fetchState();
     if (!state) return false;
-    return open({ ...state, image: state.image || '/BANNERAPP-NUEVA.png' });
+    return open(state);
   }
 
   return { showIfDue, forceShow, open };

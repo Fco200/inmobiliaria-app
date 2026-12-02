@@ -12,6 +12,10 @@
 // compartirlo (menú del sistema, descarga directa o chat de WhatsApp).
 // El mensaje de texto ya NO incluye el "valor ticket": ese dato es interno.
 window.WhatsAppGenerator = (() => {
+  // Enlace oficial de la inmobiliaria. Las fichas compartidas nunca llevan un
+  // enlace directo a la propiedad: siempre se invita al sitio principal.
+  const SITE_URL = 'https://inmobles.com';
+
   const TYPE_LABELS = {
     casa: 'Casa',
     departamento: 'Departamento',
@@ -82,6 +86,7 @@ window.WhatsAppGenerator = (() => {
     const place = [prop.zone, prop.city, prop.state].filter(Boolean).join(', ');
     if (place) lines.push(`Ubicación: ${place}`);
     lines.push('', 'Te envío el detalle en el archivo adjunto 📄');
+    lines.push(`Visita nuestro sitio: ${SITE_URL}`);
     if (asesor && (asesor.name || asesor.phone)) {
       lines.push('');
       lines.push('Para más información puedes contactarme:');

@@ -27,11 +27,57 @@ test('el banner usa la imagen de la actualización con 5 s quietos y 3.5 s de fu
   assert.equal(cfg.image, '/BANNERAPP-NUEVA.png');
   assert.equal(cfg.holdMs, 5000);
   assert.equal(cfg.fadeMs, 3500);
-  assert.equal(cfg.version, '2.44');
+  assert.equal(cfg.version, '2.45');
   assert.equal(cfg.enabled, true);
+  assert.equal(cfg.alwaysShow, true);
+  assert.equal(cfg.mode, 'single');
+  assert.deepEqual(cfg.images, []);
+  assert.equal(cfg.rotateMs, 5000);
   assert.equal(exists('BANNERAPP-NUEVA.png'), true);
   assert.equal(exists('frontend', 'BANNERAPP-NUEVA.png'), true);
   assert.ok(fs.statSync(path.join(ROOT, 'frontend', 'BANNERAPP-NUEVA.png')).size > 0);
+});
+
+test('el banner se administra desde Soporte y permite rotar varias imágenes', () => {
+  const routes = read('backend', 'src', 'routes', 'soporte.routes.js');
+  assert.match(routes, /router\.get\('\/banner', requireSoporte, estadoBanner\)/);
+  assert.match(routes, /router\.put\('\/banner', requireSoporte, guardarBanner\)/);
+  assert.match(routes, /'\/banner\/imagen'/);
+  assert.match(routes, /upload\.single\('imagen'\)/);
+
+  const controller = read('backend', 'src', 'controllers', 'soporte.controller.js');
+  assert.match(controller, /const estadoBanner = asyncHandler/);
+  assert.match(controller, /const guardarBanner = asyncHandler/);
+  assert.match(controller, /const subirImagenBanner = asyncHandler/);
+  assert.match(controller, /storageService\.persistFile\(req\.file\)/);
+  assert.match(controller, /releaseBannerService\.updateConfig/);
+
+  const job = read('backend', 'src', 'services', 'release-banner.service.js');
+  assert.match(job, /async function updateConfig/);
+  assert.match(job, /alwaysShow: true/);
+  assert.match(job, /mode: 'single'/);
+  assert.match(job, /mode === 'rotating'/);
+  assert.match(job, /rotateMs/);
+  assert.match(job, /updateConfig,/);
+
+  const banner = read('frontend', 'js', 'releaseBanner.js');
+  assert.match(banner, /state\.mode === 'rotating'/);
+  assert.match(banner, /rotateTimer = setInterval/);
+  assert.match(banner, /state\.alwaysShow !== false/);
+  assert.match(banner, /release-dots/);
+
+  const services = read('frontend', 'js', 'services', 'index.js');
+  assert.match(services, /banner: \(\) => soporteJson\('\/soporte\/banner'\)/);
+  assert.match(services, /guardarBanner: \(body\) => soporteJson\('\/soporte\/banner'/);
+  assert.match(services, /subirImagenBanner: \(file\) => soporteUpload\('\/soporte\/banner\/imagen'/);
+
+  const panel = read('frontend', 'js', 'pages', 'soporte', 'soporte.js');
+  assert.match(panel, /function renderBanner\(/);
+  assert.match(panel, /window\.API\.soporte\.subirImagenBanner/);
+
+  const html = read('frontend', 'soporte.html');
+  assert.match(html, /data-tab="banner"/);
+  assert.match(html, /id="pane-banner"/);
 });
 
 test('el backend expone el estado del banner y programa un aviso único', () => {

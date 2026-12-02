@@ -40,6 +40,9 @@ const mailConfig = require('../services/mailConfig.service');
 const { mailStatus, sendTestMail } = require('../services/mail.service');
 const { queueWelcome } = require('../services/welcome.service');
 const versionNoticeService = require('../services/version-notice.service');
+const releaseBannerService = require('../services/release-banner.service');
+const storageService = require('../services/storage.service');
+const { IMAGE_EXTS, effectiveExt } = require('../middlewares/upload');
 
 const signSoporteToken = (userId, expiresIn = jwtExpiresIn) =>
   jwt.sign({ id: userId }, jwtSecret, { expiresIn });
@@ -434,6 +437,74 @@ const guardarConfig = asyncHandler(async (req, res) => {
   });
 
   res.json({ success: true, message: 'Configuración guardada', data: config });
+});
+
+// ── Banner de actualización (configurable desde Soporte) ────────────────────
+// Permite activarlo/desactivarlo, elegir una imagen fija o cargar varias para
+// mostrarlas en rotación dentro del mismo banner del CRM.
+const estadoBanner = asyncHandler(async (req, res) => {
+  const state = await releaseBannerService.getState();
+  res.json({ success: true, data: state });
+});
+
+const guardarBanner = asyncHandler(async (req, res) => {
+  const body = (req.body && typeof req.body === 'object') ? req.body : {};
+  await releaseBannerService.updateConfig(body, { userId: req.user._id });
+
+  await logActivity({
+    entityType: 'Config',
+    entityId: req.user._id,
+    user: req.user._id,
+    action: 'actualizar_banner',
+    message: 'Soporte actualizó la configuración del banner de actualización',
+  });
+
+  const state = await releaseBannerService.getState();
+  res.json({ success: true, message: 'Banner actualizado', data: state });
+});
+
+const subirImagenBanner = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: 'No se recibió ninguna imagen.' });
+  }
+
+  const ext = effectiveExt(req.file);
+  if (!IMAGE_EXTS.has(ext)) {
+    return res.status(400).json({
+      success: false,
+      message: 'El archivo debe ser una imagen (JPG, PNG, WEBP, GIF, BMP, AVIF, TIFF o HEIC).',
+    });
+  }
+
+  try {
+    await storageService.persistFile(req.file);
+  } catch (error) {
+    logger.warn('No se pudo guardar la imagen del banner', { reason: error && error.message }, 'config');
+    return res.status(500).json({ success: false, message: 'No se pudo guardar la imagen. Inténtalo de nuevo.' });
+  }
+
+  if (!req.file.filename) {
+    return res.status(500).json({ success: false, message: 'No se pudo guardar la imagen.' });
+  }
+
+  await logActivity({
+    entityType: 'Config',
+    entityId: req.user._id,
+    user: req.user._id,
+    action: 'subir_imagen_banner',
+    message: 'Soporte subió una imagen para el banner de actualización',
+  });
+
+  res.status(201).json({
+    success: true,
+    message: 'Imagen cargada',
+    data: {
+      url: `/uploads/${req.file.filename}`,
+      filename: req.file.filename,
+      mimetype: req.file.mimetype || '',
+      size: req.file.size || 0,
+    },
+  });
 });
 
 // ── Datos del soporte técnico (se muestran en la página de Ayuda) ───────────
@@ -1804,6 +1875,9 @@ module.exports = {
   listarRoles,
   listarConfig,
   guardarConfig,
+  estadoBanner,
+  guardarBanner,
+  subirImagenBanner,
   listarSoporteConfig,
   guardarSoporteConfig,
   resumenSistema,

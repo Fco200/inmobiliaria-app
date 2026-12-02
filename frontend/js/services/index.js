@@ -536,6 +536,11 @@ window.API = {
     config: () => soporteJson('/soporte/config'),
     guardarConfig: (body) => soporteJson('/soporte/config', { method: 'PUT', body }),
 
+    // Banner de actualización: estado, guardado y carga de imágenes.
+    banner: () => soporteJson('/soporte/banner'),
+    guardarBanner: (body) => soporteJson('/soporte/banner', { method: 'PUT', body }),
+    subirImagenBanner: (file) => soporteUpload('/soporte/banner/imagen', 'imagen', file),
+
     soporteConfig: () => soporteJson('/soporte/soporte-config'),
     guardarSoporteConfig: (body) => soporteJson('/soporte/soporte-config', { method: 'PUT', body }),
 
@@ -660,6 +665,28 @@ function soporteJson(path, options = {}) {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) config.body = JSON.stringify(options.body);
   return fetch(`${window.AppConfig.API_URL}${path}`, config).then(async (r) => {
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* ignore */ }
+    if (r.status === 401) {
+      localStorage.removeItem('soporte_token');
+      localStorage.removeItem('soporte_user');
+      window.location.replace('index.html');
+      throw new Error('Tu sesión de soporte expiró. Inicia sesión nuevamente.');
+    }
+    if (!r.ok) throw new Error((data && data.message) || `Error ${r.status}`);
+    return data && data.data !== undefined ? data.data : data;
+  });
+}
+
+function soporteUpload(path, field, file) {
+  const token = localStorage.getItem('soporte_token');
+  const form = new FormData();
+  form.append(field, file);
+  return fetch(`${window.AppConfig.API_URL}${path}`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  }).then(async (r) => {
     let data = null;
     try { data = await r.json(); } catch (e) { /* ignore */ }
     if (r.status === 401) {

@@ -60,6 +60,13 @@ window.ApiClient = (() => {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user || null));
     localStorage.setItem(LOGIN_AT_KEY, String(Date.now()));
+    // Autoriza el banner de actualización SOLO para esta sesión recién
+    // iniciada. El banner consume esta marca al mostrarse, por lo que no vuelve
+    // a aparecer al cambiar de módulo; se renueva únicamente con otro login.
+    try {
+      sessionStorage.setItem('crm_release_banner_pending', '1');
+      sessionStorage.removeItem('crm_release_banner_shown_session');
+    } catch (error) { /* sin almacenamiento */ }
   }
 
   // Actualiza SOLO el usuario guardado (sin tocar token ni fecha de sesión).
@@ -77,6 +84,12 @@ window.ApiClient = (() => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(LOGIN_AT_KEY);
+    // Al cerrar sesión se descarta cualquier permiso pendiente del banner: solo
+    // debe mostrarse después de meter las credenciales otra vez.
+    try {
+      sessionStorage.removeItem('crm_release_banner_pending');
+      sessionStorage.removeItem('crm_release_banner_shown_session');
+    } catch (error) { /* sin almacenamiento */ }
   }
 
   // Redirige a la pantalla de inicio de sesión si no hay sesión local válida.

@@ -25,9 +25,9 @@ const CHECK_INTERVAL_MS = 60 * 1000; // revisar cada minuto
 // guardando un documento Config con key = 'releaseBanner'.
 const DEFAULT_CONFIG = {
   enabled: true,
-  // El banner se muestra SIEMPRE (en cada entrada al CRM), salvo que Soporte lo
-  // desactive o cambie esta opción. Es la configuración especial pedida por el
-  // cliente: ya no depende de la marca "visto" del navegador.
+  // El banner se muestra UNA VEZ por inicio de sesión (no en cada cambio de
+  // módulo), salvo que Soporte lo desactive o elija mostrarlo solo una vez por
+  // usuario. Es la configuración especial pedida por el cliente.
   alwaysShow: true,
   // 'single' = una imagen fija; 'rotating' = varias imágenes que se van
   // mostrando una tras otra dentro del mismo banner.
@@ -167,8 +167,9 @@ function releaseReached(config, now = new Date()) {
 }
 
 // Estado público que consume el frontend. `visible` indica si ya puede mostrar
-// el banner (hora alcanzada y no desactivado). El frontend decide además no
-// repetirlo para el mismo usuario, usando su propia bandera.
+// el banner (hora alcanzada y no desactivado). El frontend además exige que la
+// sesión venga de un inicio de sesión reciente, así que no reaparece al cambiar
+// de módulo.
 async function getState() {
   const config = await getConfig();
   const now = new Date();

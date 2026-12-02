@@ -137,12 +137,31 @@ test('el frontend consulta al backend y muestra el banner una vez por usuario', 
   assert.match(banner, /role', 'dialog'/);
 });
 
-test('el banner aparece al entrar al CRM y al terminar la encuesta', () => {
+test('el banner solo se muestra tras iniciar sesión y no al cambiar de módulo', () => {
+  const client = read('frontend', 'js', 'api', 'client.js');
+  assert.match(client, /sessionStorage\.setItem\('crm_release_banner_pending', '1'\)/);
+  assert.match(client, /sessionStorage\.removeItem\('crm_release_banner_pending'\)/);
+
+  const banner = read('frontend', 'js', 'releaseBanner.js');
+  assert.match(banner, /PENDING_KEY = 'crm_release_banner_pending'/);
+  assert.match(banner, /SESSION_SHOWN_KEY = 'crm_release_banner_shown_session'/);
+  assert.match(banner, /if \(!hasPendingLogin\(\)\) return false/);
+  assert.match(banner, /consumePendingLogin\(\)/);
+
+  // El banner espera a que se cierre el mensaje motivacional de bienvenida.
+  const shell = read('frontend', 'js', 'multipage.js');
+  assert.match(shell, /function ensureWelcomeGate\(\)/);
+  assert.match(shell, /window\.__welcomeGate/);
+  assert.match(shell, /ensureWelcomeGate\(\)\.resolve\(\)/);
+});
+
+test('el banner aparece al iniciar sesión y al terminar la encuesta', () => {
   const shell = read('frontend', 'js', 'multipage.js');
   assert.match(shell, /function loadReleaseBanner\(\)/);
   assert.match(shell, /script\.src = 'js\/releaseBanner\.js'/);
   assert.match(shell, /ReleaseBanner\.showIfDue\(\)/);
   assert.match(shell, /loadReleaseBanner\(\);/);
+  assert.match(shell, /ensureWelcomeGate\(\);/);
 
   const html = read('frontend', 'encuesta.html');
   assert.match(html, /<script src="js\/releaseBanner\.js"><\/script>/);

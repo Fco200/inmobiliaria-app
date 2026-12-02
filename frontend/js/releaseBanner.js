@@ -19,6 +19,12 @@
  */
 window.ReleaseBanner = (() => {
   const SEEN_PREFIX = 'crm_release_banner_seen';
+  // Permiso de un solo uso que se activa al iniciar sesión (ver setLogin en
+  // api/client.js). Se consume al mostrar el banner, así que cambiar de módulo
+  // —que recarga la página— ya no lo vuelve a mostrar. Solo otro login lo
+  // habilita de nuevo.
+  const PENDING_KEY = 'crm_release_banner_pending';
+  const SESSION_SHOWN_KEY = 'crm_release_banner_shown_session';
   const OVERLAY_ID = 'release-banner-overlay';
   const BLOCKING = '#welcome-overlay, #modal-overlay, #mtn-overlay, #idle-overlay, #ccarta-overlay, #whatsnew-overlay, #version-updated-overlay, #release-banner-overlay';
 
@@ -53,6 +59,32 @@ window.ReleaseBanner = (() => {
   function markSeen(version) {
     try {
       localStorage.setItem(seenKey(version), '1');
+    } catch (error) { /* sin almacenamiento */ }
+  }
+
+  // ¿Esta sesión acaba de iniciar sesión (y todavía no mostró el banner)?
+  function hasPendingLogin() {
+    try {
+      return sessionStorage.getItem(PENDING_KEY) === '1';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function shownInThisSession() {
+    try {
+      return sessionStorage.getItem(SESSION_SHOWN_KEY) === '1';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Consume el permiso del login. A partir de este momento el banner no vuelve
+  // a mostrarse en las recargas/navegación entre módulos.
+  function consumePendingLogin() {
+    try {
+      sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.setItem(SESSION_SHOWN_KEY, '1');
     } catch (error) { /* sin almacenamiento */ }
   }
 
@@ -320,17 +352,31 @@ window.ReleaseBanner = (() => {
   async function showIfDue() {
     if (shownThisSession) return false;
     if (document.getElementById(OVERLAY_ID)) return false;
+    // Solo se muestra en la primera carga después de iniciar sesión. Al
+    // cambiar de módulo (nueva carga de página) el permiso ya se consumió, así
+    // que no se vuelve a mostrar hasta el siguiente inicio de sesión.
+    if (!hasPendingLogin()) return false;
+    if (shownInThisSession()) return false;
 
     const state = await fetchState();
-    if (!state || !state.visible) return false;
+    if (!state) return false;
+    if (!state.visible) {
+      // Está desactivado o no ha llegado la fecha: se descarta el permiso para
+      // no reabrirlo al navegar entre módulos durante la misma sesión.
+      consumePendingLogin();
+      return false;
+    }
 
     const version = state.version || 'release';
     // `alwaysShow` (configuración especial pedida por el cliente) hace que el
-    // banner aparezca en cada entrada al CRM sin importar la marca de "visto".
-    // Si Soporte lo desactiva, se conserva el comportamiento de mostrarlo una
-    // sola vez por usuario y versión.
+    // banner aparezca en cada inicio de sesión sin importar la marca de
+    // "visto". Si Soporte lo desactiva, se conserva el comportamiento de
+    // mostrarlo una sola vez por usuario y versión.
     const always = state.alwaysShow !== false;
-    if (!always && hasSeen(version)) return false;
+    if (!always && hasSeen(version)) {
+      consumePendingLogin();
+      return false;
+    }
 
     // No encimar el banner con otro modal (bienvenida, guía, mantenimiento).
     if (document.querySelector(BLOCKING)) {
@@ -341,9 +387,11 @@ window.ReleaseBanner = (() => {
       }
     }
 
-    // Al abrirlo se marca como visto (solo en modo "una vez por usuario"): una
-    // recarga a mitad del fundido no lo vuelve a mostrar.
+    // Justo antes de abrirlo se consume el permiso del login: una recarga a
+    // mitad del fundido no lo vuelve a mostrar hasta el siguiente inicio de
+    // sesión.
     shownThisSession = true;
+    consumePendingLogin();
     if (!always) markSeen(version);
     await open(state);
     return true;

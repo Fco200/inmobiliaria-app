@@ -724,9 +724,10 @@ window.AppShell = (() => {
     document.head.appendChild(script);
   }
 
-  // Banner de lanzamiento: se muestra una vez por usuario a partir de la fecha
-  // programada (1 dic 2026, 12:00 PM Hermosillo). Quien no ha respondido la
-  // encuesta es redirigido antes a encuesta.html, así que aquí ya la respondió.
+  // Banner de lanzamiento: se muestra una sola vez, justo después de iniciar
+  // sesión (y después del mensaje motivacional de bienvenida). El permiso lo
+  // activa el login y el propio banner lo consume al aparecer, por lo que al
+  // cambiar de módulo ya no se repite hasta el siguiente inicio de sesión.
   function loadReleaseBanner() {
     if (!window.ApiClient.isAuthenticated()) return;
     if (document.getElementById('releasebanner-loaded')) return;
@@ -738,8 +739,16 @@ window.AppShell = (() => {
     script.src = 'js/releaseBanner.js';
     script.onload = () => {
       if (!window.ReleaseBanner) return;
-      // Pequeño retardo para no pisar la animación de entrada del módulo.
-      setTimeout(() => { window.ReleaseBanner.showIfDue().catch(() => {}); }, 1200);
+      // Espera a que se cierre el mensaje de bienvenida (si corresponde) para
+      // respetar el orden: login -> mensaje motivacional -> banner.
+      const gate = window.__welcomeGate && window.__welcomeGate.promise
+        ? window.__welcomeGate.promise
+        : Promise.resolve();
+      Promise.resolve(gate).then(() => {
+        // Pequeño retardo para no pisar la animación de salida de la
+        // bienvenida ni la entrada del módulo.
+        setTimeout(() => { window.ReleaseBanner.showIfDue().catch(() => {}); }, 600);
+      });
     };
     document.head.appendChild(script);
   }
@@ -1025,13 +1034,30 @@ window.AppShell = (() => {
     document.head.appendChild(script);
   }
 
+  // Compuerta de orden login -> bienvenida -> banner. Se crea una sola vez por
+  // carga de página; el banner de actualización la espera antes de mostrarse y
+  // se resuelve cuando el mensaje de bienvenida se cierra (o si no aplica).
+  function ensureWelcomeGate() {
+    if (window.__welcomeGate) return window.__welcomeGate;
+    let resolveGate;
+    const promise = new Promise((resolve) => { resolveGate = resolve; });
+    window.__welcomeGate = { promise, resolve: () => { resolveGate(); } };
+    return window.__welcomeGate;
+  }
+
   // Carga el módulo de bienvenida (mensaje motivacional con animaciones).
   // El mensaje y su sonido se muestran SIEMPRE al iniciar una sesión nueva (una
   // vez por pestaña); la bandera se limpia en el login/logout para que cada
   // ingreso vuelva a mostrarlo y a reproducir el sonido de bienvenida.
   function loadWelcome() {
-    if (!window.ApiClient.isAuthenticated()) return;
-    if (document.getElementById('welcome-loaded')) return;
+    if (!window.ApiClient.isAuthenticated()) {
+      ensureWelcomeGate().resolve();
+      return;
+    }
+    if (document.getElementById('welcome-loaded')) {
+      ensureWelcomeGate().resolve();
+      return;
+    }
     const marker = document.createElement('span');
     marker.id = 'welcome-loaded';
     marker.style.display = 'none';
@@ -1039,18 +1065,27 @@ window.AppShell = (() => {
     const script = document.createElement('script');
     script.src = 'js/welcome.js';
     script.onload = () => {
-      if (!window.Welcome) return;
+      if (!window.Welcome) {
+        ensureWelcomeGate().resolve();
+        return;
+      }
       // El mensaje de bienvenida y su sonido se muestran SIEMPRE al iniciar una
       // sesión nueva (una vez por pestaña). La bandera se limpia en login/logout,
       // así que cada ingreso vuelve a mostrarlo y a reproducir su sonido.
       const shownKey = 'crm_welcome_shown_session';
       let alreadyShown = false;
       try { alreadyShown = sessionStorage.getItem(shownKey) === '1'; } catch (e) {}
-      if (alreadyShown) return;
+      if (alreadyShown) {
+        ensureWelcomeGate().resolve();
+        return;
+      }
       try { sessionStorage.setItem(shownKey, '1'); } catch (e) {}
       // Welcome.open() ya reproduce el sonido de bienvenida junto al mensaje.
       window.Welcome.open({
         onClose: () => {
+          // Ya puede mostrarse el banner de actualización (si el login lo dejó
+          // pendiente y todavía no se ha mostrado en esta sesión).
+          ensureWelcomeGate().resolve();
           const user = window.ApiClient.getStoredUser() || {};
           const isNew = !user.hasCompletedOnboarding;
           if (!isNew) return;
@@ -1066,6 +1101,7 @@ window.AppShell = (() => {
         },
       });
     };
+    script.onerror = () => { ensureWelcomeGate().resolve(); };
     document.head.appendChild(script);
   }
 
@@ -1542,6 +1578,9 @@ window.AppShell = (() => {
       injectUpdateButton();
       injectDownloadButton();
       loadAppVersion();
+      // La compuerta debe existir antes de cargar el banner: así el banner
+      // espera a que termine el mensaje de bienvenida.
+      ensureWelcomeGate();
       loadReleaseBanner();
       startClock();
       injectAssistant();
@@ -1578,13 +1617,19 @@ window.AppShell = (() => {
     // bienvenida) hasta después del primer render para que la página
     // aparezca lo antes posible.
     setTimeout(() => {
-      loadMantenimiento();
-      loadWelcome();
-      // La guía se encadena con los avisos y la invitación a activar
-      // notificaciones cuando el usuario es nuevo (primera sesión:
-      // bienvenida -> guía -> avisos -> notificaciones).
-      loadOnboarding(false, () => showAvisosModal(askPushNotifications));
-      loadPush();
+      try {
+        loadMantenimiento();
+        loadWelcome();
+        // La guía se encadena con los avisos y la invitación a activar
+        // notificaciones cuando el usuario es nuevo (primera sesión:
+        // bienvenida -> guía -> avisos -> notificaciones).
+        loadOnboarding(false, () => showAvisosModal(askPushNotifications));
+        loadPush();
+      } catch (error) {
+        // Si algo falla al cargar la bienvenida, se libera la compuerta para no
+        // dejar bloqueado el banner de actualización.
+        ensureWelcomeGate().resolve();
+      }
     }, 50);
 
     // Tras el primer render se da la oportunidad al banner de avisos con un

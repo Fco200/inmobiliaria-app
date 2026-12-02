@@ -2895,7 +2895,7 @@ window.SoportePanel = (() => {
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;">
           <div style="flex:1 1 320px;">
             <h3 style="margin-bottom:4px;color:var(--gold);">&#128444;&#65039; Estado del banner</h3>
-            <p style="color:var(--text-muted);font-size:12px;margin:0;">${visible ? 'El banner está <b>visible</b> ahora mismo al entrar al CRM.' : 'El banner está <b>oculto</b> o todavía no llega la fecha de lanzamiento.'} Fecha de lanzamiento: ${escapeHtml(state.releaseAtLocal || state.releaseAt || '—')}.</p>
+            <p style="color:var(--text-muted);font-size:12px;margin:0;">${visible ? 'El banner está <b>visible</b> ahora mismo al iniciar sesión.' : 'El banner está <b>oculto</b> o todavía no llega la fecha de lanzamiento.'} Fecha de lanzamiento: ${escapeHtml(state.releaseAtLocal || state.releaseAt || '—')}.</p>
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);white-space:nowrap;">
             <input id="banner-enabled" type="checkbox" ${state.enabled ? 'checked' : ''} style="width:auto;accent-color:var(--gold);"> Mostrar banner
@@ -2904,7 +2904,7 @@ window.SoportePanel = (() => {
         <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text);">
           <label style="display:flex;align-items:center;gap:8px;">
             <input id="banner-always" type="checkbox" ${state.alwaysShow !== false ? 'checked' : ''} style="width:auto;accent-color:var(--gold);">
-            Mostrar siempre al entrar al CRM (sin esperar a que el usuario lo haya visto)
+            Mostrar en cada inicio de sesión (no se repite al cambiar de módulo)
           </label>
         </div>
         <div id="banner-alert" class="alert" style="margin-top:12px;"></div>

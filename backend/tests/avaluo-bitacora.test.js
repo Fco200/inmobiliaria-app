@@ -18,10 +18,12 @@ test('el módulo Avalúo usa la misma bitácora, checklist e impresión que Nego
   assert.match(avaluo, /data-print-bitacora/);
   assert.match(avaluo, /data-checklist/);
 
-  // La impresión incluye checklist e historial y lanza el diálogo.
+  // La impresión incluye checklist e historial y se hace dentro de la app.
   assert.match(avaluo, /Checklist \(\$\{hechos\} de \$\{checklist\.length\} completados\)/);
   assert.match(avaluo, /Historial cronológico/);
-  assert.match(avaluo, /win\.print\(\)/);
+  assert.match(avaluo, /UI\.printHtmlDocument\(html\)/);
+  assert.doesNotMatch(avaluo, /window\.open\(/, 'no debe abrir otra ventana para imprimir');
+  assert.doesNotMatch(avaluo, /win\.print\(\)/, 'no debe imprimir desde una ventana externa');
 });
 
 test('la bitácora de Avalúo ya no muestra opciones de editar ni eliminar notas', () => {

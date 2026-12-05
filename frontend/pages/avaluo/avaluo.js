@@ -77,14 +77,9 @@ window.Pages.avaluo = {
 
     // Vista limpia de impresión / guardado como PDF con el mismo diseño que
     // la bitácora de negocios: datos del avalúo, checklist e historial.
+    // Se imprime desde la misma página (iframe oculto): abrir otra pestaña
+    // sacaba al usuario de la PWA en el celular.
     async function printBitacora(recordId) {
-      const win = window.open('', '_blank');
-      if (!win) {
-        UI.toast('Permite las ventanas emergentes para imprimir la bitácora.', 'warning');
-        return;
-      }
-      win.document.write('<!doctype html><title>Preparando bitácora…</title><p style="font-family:Arial;padding:24px;">Preparando bitácora…</p>');
-
       try {
         const item = payload(await API.avaluos.get(recordId));
         if (!item) throw new Error('No se encontró el avalúo.');
@@ -110,8 +105,7 @@ window.Pages.avaluo = {
             <td>${esc(entry.userName || 'Sistema')}</td>
           </tr>`).join('');
 
-        win.document.open();
-        win.document.write(`<!doctype html>
+        const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Bitácora - ${esc(propertyLine)}</title>
 <style>
@@ -128,14 +122,9 @@ window.Pages.avaluo = {
   td.check { width: 34px; text-align: center; font-size: 16px; }
   .kind { font-size: 11px; color: #555; }
   .text { white-space: pre-wrap; margin-top: 3px; }
-  .toolbar { display: flex; justify-content: flex-end; gap: 12px; margin-bottom: 12px; }
-  .toolbar button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
-  @media print { body { margin: 12mm; } .no-print { display: none !important; } tr { page-break-inside: avoid; } }
+  @media print { body { margin: 12mm; } tr { page-break-inside: avoid; } }
 </style></head>
 <body>
-  <div class="toolbar no-print">
-    <button type="button" id="avaluo-print-now">Imprimir / Guardar PDF</button>
-  </div>
   <h1>Bitácora del avalúo</h1>
   <div class="muted">Generada el ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' }))}</div>
   <div class="grid">
@@ -160,24 +149,9 @@ window.Pages.avaluo = {
     <thead><tr><th>Fecha</th><th>Registro</th><th>Responsable</th></tr></thead>
     <tbody>${bitacoraRows}</tbody>
   </table>` : '<p class="muted">No hay registros en la bitácora.</p>'}
-</body></html>`);
-        win.document.close();
-        // La impresión se dispara desde la ventana que abrió la vista para
-        // evitar que la CSP bloquee el script y deje la página sin imprimir.
-        const printBtn = win.document.getElementById('avaluo-print-now');
-        if (printBtn) printBtn.addEventListener('click', () => win.print());
-        setTimeout(() => {
-          if (!win.closed) {
-            try {
-              win.focus();
-              win.print();
-            } catch (error) {
-              // Si el navegador bloquea la impresión automática, el botón visible sigue disponible.
-            }
-          }
-        }, 400);
+</body></html>`;
+        UI.printHtmlDocument(html);
       } catch (error) {
-        win.close();
         UI.toast(error.message || 'No se pudo preparar la bitácora.', 'error');
       }
     }
@@ -191,6 +165,7 @@ window.Pages.avaluo = {
           </div>
           <div id="avaluo-bitacora-container"><div class="loading">Cargando bitácora...</div></div>`,
         size: 640,
+        stack: true,
       });
 
       const printBtn = modal.bodyEl.querySelector('[data-print-bitacora]');
@@ -268,6 +243,7 @@ window.Pages.avaluo = {
         title: 'Checklist del avalúo',
         body: '<div id="avaluo-checklist-container"><div class="loading">Cargando checklist...</div></div>',
         size: 600,
+        stack: true,
       });
 
       const containerEl = () => modal.bodyEl.querySelector('#avaluo-checklist-container');

@@ -837,6 +837,7 @@ window.Pages.businesses = {
         },
         extraActions(record) {
           return `
+            <button class="btn btn-primary btn-sm" data-extra data-detail style="margin-left:6px;">Detalle</button>
             ${canChangeStage ? '<button class="btn btn-secondary btn-sm" data-extra data-change-stage style="margin-left:6px;">Etapa</button>' : ''}
             <button class="btn btn-secondary btn-sm" data-extra data-bitacora style="margin-left:6px;">Ver bitácora${record.unseenNotes ? ` <span class="badge badge-danger" data-bitacora-count="${record._id}" data-count="${record.unseenNotes}" style="font-size:10px;margin-left:4px;">${record.unseenNotes}</span>` : ''}</button>
             <button class="btn btn-secondary btn-sm" data-extra data-print-bitacora style="margin-left:6px;">&#128424; Imprimir bitácora</button>
@@ -847,16 +848,12 @@ window.Pages.businesses = {
           `;
         },
         onExtraAction(record, control, ctx) {
+          if (control.dataset.detail !== undefined) {
+            openBusinessDetail(record, ctx);
+            return;
+          }
           if (control.dataset.avaluo !== undefined) {
-            // Lleva la propiedad y el negocio al módulo Avalúo para iniciar la gestión.
-            const prop = record.property || {};
-            const propertyId = prop._id || (typeof prop === 'string' ? prop : '');
-            sessionStorage.setItem('avaluoPropiedad', JSON.stringify({
-              propertyId,
-              businessId: record._id,
-              businessName: record.name || '',
-            }));
-            window.location.href = 'avaluo.html';
+            startAvaluo(record);
             return;
           }
           if (control.dataset.changeStage !== undefined) {
@@ -897,6 +894,108 @@ window.Pages.businesses = {
       });
     }
 
+    // Lleva la propiedad y el negocio al módulo Avalúo para iniciar la gestión.
+    function startAvaluo(record) {
+      const prop = record.property || {};
+      const propertyId = prop._id || (typeof prop === 'string' ? prop : '');
+      sessionStorage.setItem('avaluoPropiedad', JSON.stringify({
+        propertyId,
+        businessId: record._id,
+        businessName: record.name || '',
+      }));
+      window.location.href = 'avaluo.html';
+    }
+
+    // Detalle del negocio con sus opciones. Las opciones se abren ENCIMA de
+    // este modal (stack), así al cerrarlas el usuario regresa al detalle y no
+    // a la lista. En el celular esto evita perder el negocio que está viendo.
+    function openBusinessDetail(record, ctx) {
+      const userName = (u) => (u && (u.name || u.username)) || '—';
+      const buyer = record.buyerClient ? record.buyerClient.name : (record.buyerExternalName || '—');
+      const seller = record.sellerClient ? record.sellerClient.name : (record.sellerExternalName || '—');
+      const advisor = userName(record.mainAdvisor || record.asesor_captador_id);
+      const closer = userName(record.asesor_cliente_id || record.partnerAdvisor) !== '—'
+        ? userName(record.asesor_cliente_id || record.partnerAdvisor)
+        : (record.partnerAdvisorName || '—');
+      const propertyLine = record.property ? UI.propertyOptionLabel(record.property) : '—';
+      const promiseDate = (record.closing && record.closing.promiseDate) ? Format.dateTime(record.closing.promiseDate) : '—';
+      const info = [
+        ['Tipo', UI.escapeHtml(businessTypeLabel(record))],
+        ['Etapa', UI.statusBadge(stageLabel(record.currentStage))],
+        ['Estado', UI.statusBadge(record.status)],
+        ['Propiedad', UI.escapeHtml(propertyLine)],
+        ['Valor de operación', UI.escapeHtml(Format.currency(record.valueOperation))],
+        ['Fecha de promesa', UI.escapeHtml(promiseDate)],
+        ['Comprador', UI.escapeHtml(buyer)],
+        ['Vendedor', UI.escapeHtml(seller)],
+        ['Asesor captador', UI.escapeHtml(advisor)],
+        ['Asesor cerrador', UI.escapeHtml(closer)],
+      ].map(([label, value]) => `
+        <div>
+          <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;">${label}</div>
+          <div style="font-size:14px;">${value}</div>
+        </div>`).join('');
+      const canAvaluo = Boolean(record.property || record.operationType);
+      const modal = UI.openModal({
+        title: `Detalle del negocio — ${UI.escapeHtml(record.name)}`,
+        size: 640,
+        body: `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-bottom:20px;">${info}</div>
+          <div style="border-top:1px solid var(--border);padding-top:14px;">
+            <div class="text-muted" style="font-size:12px;margin-bottom:10px;">Opciones del negocio</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              ${canAssignAdvisors ? '<button class="btn btn-secondary btn-sm" type="button" data-detail-action="edit">Editar</button>' : ''}
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="bitacora">Ver bitácora</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="print">&#128424; Imprimir bitácora</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="checklist">Checklist</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="docs">Documentos</button>
+              ${canChangeStage ? '<button class="btn btn-secondary btn-sm" type="button" data-detail-action="stage">Cambiar etapa</button>' : ''}
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="history">Historial de etapas</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-detail-action="stages">Info etapas</button>
+              ${canAvaluo ? '<button class="btn btn-primary btn-sm" type="button" data-detail-action="avaluo">Avalúo</button>' : ''}
+            </div>
+          </div>
+        `,
+      });
+      modal.bodyEl.querySelectorAll('[data-detail-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          switch (btn.dataset.detailAction) {
+            case 'edit':
+              if (!ctx || typeof ctx.openForm !== 'function') return;
+              if (canManage) ctx.openForm(record, { stack: true });
+              else ctx.openForm(record, { allowedNames: CAMPOS_ASIGNACION, title: 'Asignar asesores', stack: true });
+              break;
+            case 'bitacora':
+              openBitacoraModal(record);
+              break;
+            case 'print':
+              printBitacora(record);
+              break;
+            case 'checklist':
+              openChecklistModal(record);
+              break;
+            case 'docs':
+              openDocumentsModal(record);
+              break;
+            case 'stage':
+              openChangeStageModal(record, ctx);
+              break;
+            case 'history':
+              showHistory(record._id);
+              break;
+            case 'stages':
+              showStagesInfo(record.processType);
+              break;
+            case 'avaluo':
+              startAvaluo(record);
+              break;
+            default:
+              break;
+          }
+        });
+      });
+    }
+
     function showStagesInfo(processType) {
       const stages = stagesFor(processType);
       const items = stages
@@ -918,6 +1017,7 @@ window.Pages.businesses = {
           ${extra}
         `,
         size: 520,
+        stack: true,
       });
     }
 
@@ -948,9 +1048,10 @@ window.Pages.businesses = {
           <button class="btn btn-primary" type="submit" form="biz-stage-form">Guardar</button>
         `,
         size: 520,
+        stack: true,
       });
       const overlay = modal.bodyEl.closest('#modal-overlay');
-      overlay.querySelector('[data-cancel]').addEventListener('click', () => UI.closeModal());
+      overlay.querySelector('[data-cancel]').addEventListener('click', () => modal.close());
       const form = modal.bodyEl.querySelector('#biz-stage-form');
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -967,7 +1068,7 @@ window.Pages.businesses = {
         }
         try {
           const res = await API.businesses.stage(record._id, { stage, nota, comments: nota });
-          UI.closeModal();
+          modal.close();
           UI.toast((res && res.message) || 'Etapa actualizada', 'success');
           if (ctx && typeof ctx.reload === 'function') ctx.reload();
           else renderTable();
@@ -980,15 +1081,9 @@ window.Pages.businesses = {
     // ============ MODAL DE BITÁCORA ============
     // ============ IMPRESIÓN / EXPORTACIÓN DE BITÁCORA ============
     // Une notas, cambios de etapa, checklist y seguimientos en orden
-    // cronológico y abre una vista limpia para imprimir o guardar como PDF.
+    // cronológico e imprime desde la MISMA página. Antes se abría una pestaña
+    // externa; en la PWA del celular eso sacaba al usuario de la app.
     async function printBitacora(record) {
-      const win = window.open('', '_blank');
-      if (!win) {
-        UI.toast('Permite las ventanas emergentes para imprimir la bitácora.', 'warning');
-        return;
-      }
-      win.document.write('<!doctype html><title>Preparando bitácora…</title><p style="font-family:Arial;padding:24px;">Preparando bitácora…</p>');
-
       try {
         const [notesRes, stagesRes, checklistRes] = await Promise.all([
           notesApi.list(record._id).catch(() => []),
@@ -1052,8 +1147,7 @@ window.Pages.businesses = {
         const seller = record.sellerClient ? record.sellerClient.name : (record.sellerExternalName || '—');
         const advisor = who(record.mainAdvisor || record.asesor_captador_id);
 
-        win.document.open();
-        win.document.write(`<!doctype html>
+        const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Bitácora - ${esc(record.name)}</title>
 <style>
@@ -1070,14 +1164,9 @@ window.Pages.businesses = {
   td.check { width: 34px; text-align: center; font-size: 16px; }
   .kind { font-size: 11px; color: #555; }
   .text { white-space: pre-wrap; margin-top: 3px; }
-  .toolbar { display: flex; justify-content: flex-end; gap: 12px; margin-bottom: 12px; }
-  .toolbar button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
-  @media print { body { margin: 12mm; } .no-print { display: none !important; } tr { page-break-inside: avoid; } }
+  @media print { body { margin: 12mm; } tr { page-break-inside: avoid; } }
 </style></head>
 <body>
-  <div class="toolbar no-print">
-    <button type="button" id="biz-print-now">Imprimir / Guardar PDF</button>
-  </div>
   <h1>Bitácora del negocio</h1>
   <div class="muted">Generada el ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' }))}</div>
   <div class="grid">
@@ -1109,25 +1198,9 @@ window.Pages.businesses = {
         </tr>`).join('')}
     </tbody>
   </table>` : '<p class="muted">No hay registros en la bitácora.</p>'}
-</body></html>`);
-        win.document.close();
-        // El script inline anterior podía ser bloqueado por la CSP y por eso
-        // la página abría pero no lanzaba el diálogo de impresión. Ahora se
-        // dispara desde la ventana que abrió la bitácora, que sí tiene permiso.
-        const printBtn = win.document.getElementById('biz-print-now');
-        if (printBtn) printBtn.addEventListener('click', () => win.print());
-        setTimeout(() => {
-          if (!win.closed) {
-            try {
-              win.focus();
-              win.print();
-            } catch (error) {
-              // Si el navegador bloquea la impresión automática, el botón visible sigue disponible.
-            }
-          }
-        }, 400);
+</body></html>`;
+        UI.printHtmlDocument(html);
       } catch (error) {
-        win.close();
         UI.toast(error.message || 'No se pudo preparar la bitácora.', 'error');
       }
     }
@@ -1137,6 +1210,7 @@ window.Pages.businesses = {
         title: `Bitácora / Notas — ${record.name}`,
         body: `<div style="display:flex;justify-content:flex-end;margin-bottom:10px;"><button class="btn btn-secondary btn-sm" type="button" id="biz-print-bitacora">&#128424;&nbsp; Imprimir / Guardar PDF</button></div><div id="biz-notes-container"><div class="loading">Cargando notas...</div></div>`,
         size: 600,
+        stack: true,
       });
       const printBtn = modal.bodyEl.querySelector('#biz-print-bitacora');
       if (printBtn) printBtn.addEventListener('click', () => printBitacora(record));
@@ -1212,6 +1286,7 @@ window.Pages.businesses = {
         title: `Checklist — ${record.name}`,
         body: `<div id="biz-checklist-container"><div class="loading">Cargando checklist...</div></div>`,
         size: 550,
+        stack: true,
       });
 
       const loadChecklistContent = async () => {
@@ -1315,6 +1390,7 @@ window.Pages.businesses = {
         title: `Documentos — ${record.name}`,
         body: `<div id="biz-docs-container"><div class="loading">Cargando documentos...</div></div>`,
         size: 600,
+        stack: true,
       });
 
       const loadDocsContent = async () => {
@@ -1439,6 +1515,7 @@ window.Pages.businesses = {
         UI.openModal({
           title: 'Historial del negocio',
           body: rows ? `<ul style="list-style:none;margin:0;padding:0;">${rows}</ul>` : '<p class="text-muted">Sin historial registrado.</p>',
+          stack: true,
         });
       } catch (error) {
         UI.toast(error.message, 'error');

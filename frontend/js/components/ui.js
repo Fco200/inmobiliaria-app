@@ -50,10 +50,26 @@ const UI = (() => {
     }, 3500);
   }
 
-  function openModal({ title, body, footer, onMount, size }) {
-    closeModal();
+  // Pila de modales. Un modal con `stack: true` se coloca ENCIMA del que ya
+  // está abierto en lugar de reemplazarlo; al cerrarlo el usuario vuelve al
+  // modal anterior (por ejemplo, del detalle de un negocio a su bitácora y de
+  // regreso al detalle). Sin `stack` se conserva el comportamiento clásico de
+  // reemplazar el modal actual.
+  const modalStack = [];
+
+  // Solo el modal superior conserva el id histórico `#modal-overlay` (hay
+  // código y CSS que lo consultan); todos llevan la clase `.modal-overlay`.
+  function refreshTopModalId() {
+    modalStack.forEach((overlay, index) => {
+      if (index === modalStack.length - 1) overlay.id = 'modal-overlay';
+      else overlay.removeAttribute('id');
+    });
+  }
+
+  function openModal({ title, body, footer, onMount, size, stack = false }) {
+    if (!stack) closeAllModals();
     const overlay = document.createElement('div');
-    overlay.id = 'modal-overlay';
+    overlay.className = 'modal-overlay';
     overlay.style.cssText =
       'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:999;display:flex;align-items:center;justify-content:center;padding:40px 16px;overflow:auto;' +
       '-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:modalFadeIn 0.25s ease-out;';
@@ -71,22 +87,53 @@ const UI = (() => {
     `;
     overlay.appendChild(dialog);
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay || e.target.closest('[data-close]')) closeModal();
+      if (e.target === overlay || e.target.closest('[data-close]')) closeModal(overlay);
     });
     document.body.appendChild(overlay);
+    modalStack.push(overlay);
+    refreshTopModalId();
     // Revela los campos "Otros (especificar)" de selects cuyo valor ya es
     // "Otro/__ui_otros__" al abrir el formulario (por ejemplo en modo edición).
     syncOtros(dialog);
     if (onMount) onMount(dialog.querySelector('[data-body]'));
     return {
-      close: closeModal,
+      close: () => closeModal(overlay),
       bodyEl: dialog.querySelector('[data-body]'),
+      overlay,
     };
   }
 
-  function closeModal() {
-    const overlay = document.getElementById('modal-overlay');
-    if (overlay) overlay.remove();
+  // Cierra el modal superior de la pila o, si se recibe, el overlay indicado.
+  function closeModal(overlay) {
+    let target = overlay && overlay !== true ? overlay : null;
+    if (!target) {
+      // Descarta entradas que ya no están en el DOM para no cerrar por error
+      // el modal que quedó debajo.
+      while (modalStack.length && !modalStack[modalStack.length - 1].isConnected) {
+        modalStack.pop();
+      }
+      target = modalStack[modalStack.length - 1];
+    }
+    if (!target) {
+      closeLightbox();
+      return;
+    }
+    try { target.remove(); } catch (e) { /* ignore */ }
+    const index = modalStack.indexOf(target);
+    if (index >= 0) modalStack.splice(index, 1);
+    refreshTopModalId();
+    if (!modalStack.length) closeLightbox();
+  }
+
+  function closeAllModals() {
+    while (modalStack.length) {
+      const overlay = modalStack.pop();
+      try { overlay.remove(); } catch (e) { /* ignore */ }
+    }
+    // Limpia overlays antiguos que no estén en la pila (compatibilidad).
+    document.querySelectorAll('#modal-overlay, .modal-overlay').forEach((el) => {
+      try { el.remove(); } catch (e) { /* ignore */ }
+    });
     closeLightbox();
   }
 
@@ -102,21 +149,23 @@ const UI = (() => {
         title: 'Confirmación',
         body: `<p style="margin:0;">${escapeHtml(message)}</p>`,
         footer,
+        stack: true,
       });
-      const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
+      const overlay = modal.overlay;
       if (overlay) {
         const cancelBtn = overlay.querySelector('[data-cancel]');
         if (cancelBtn) cancelBtn.addEventListener('click', () => {
-          closeModal();
+          closeModal(overlay);
           safeResolve(false);
         });
         const okBtn = overlay.querySelector('[data-ok]');
         if (okBtn) okBtn.addEventListener('click', () => {
-          closeModal();
+          closeModal(overlay);
           safeResolve(true);
         });
+        // Observa SOLO este overlay (puede haber modales debajo en la pila).
         const observer = new MutationObserver(() => {
-          if (!document.getElementById('modal-overlay')) {
+          if (!overlay.isConnected) {
             observer.disconnect();
             safeResolve(false);
           }
@@ -808,12 +857,12 @@ function showImages(images, title = 'Galería de imágenes', options = {}) {
 }
 
   async function showActivityHistory(entityType, entityId, title = 'Centro de actividad') {
-    openModal({ title, body: '<div class="loading">Cargando historial...</div>' });
+    const modal = openModal({ title, body: '<div class="loading">Cargando historial...</div>', stack: true });
+    const body = modal.bodyEl;
     try {
       const result = await window.API.activity.list({ entityType, entityId, limit: 50 });
       const items = result.data || [];
-      const body = document.querySelector('#modal-overlay [data-body]');
-      if (!body) return;
+      if (!body || !body.isConnected) return;
       if (!items.length) {
         body.innerHTML = '<p class="text-muted">Sin actividad registrada.</p>';
         return;
@@ -829,8 +878,7 @@ function showImages(images, title = 'Galería de imágenes', options = {}) {
         </ul>
       `;
     } catch (error) {
-      const body = document.querySelector('#modal-overlay [data-body]');
-      if (body) body.innerHTML = errorAlert(error.message);
+      if (body && body.isConnected) body.innerHTML = errorAlert(error.message);
     }
   }
 
@@ -1189,6 +1237,7 @@ function showImages(images, title = 'Galería de imágenes', options = {}) {
       body: content,
       footer,
       size: 960,
+      stack: true,
     });
   }
 

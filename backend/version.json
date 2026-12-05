@@ -1,33 +1,28 @@
 {
-  "version": "2.45",
+  "version": "2.46",
   "channel": "estable",
-  "title": "Actualización 2.45 — Banner configurable",
-  "date": "2026-12-01",
+  "title": "Actualización 2.46 — Detalle de negocio y bitácora sin salir de la app",
+  "date": "2026-12-04",
   "notes": [
-    "Actualización 2.45 ya disponible: el banner de lanzamiento ahora se administra desde el panel de Soporte.",
-    "Desde Soporte → Banner puedes activar o desactivar el banner, cambiar la imagen fija y cargar varias imágenes para que se vayan mostrando en rotación con el mismo diseño.",
-    "El banner puede aparecer siempre al entrar al CRM (configuración especial) y ya no depende de la marca de «visto» del navegador; también puedes volver al modo de mostrarlo una sola vez por usuario.",
-    "El panel de Soporte permite subir imágenes JPG, PNG, WEBP, GIF, BMP, AVIF, TIFF o HEIC y ajustar los segundos que permanece cada imagen en rotación.",
-    "Si todavía no respondiste la encuesta FV DIGITAL HMO, pasas por ella y al terminar ves el banner antes de regresar al inicio; si ya la respondiste, lo ves directo al entrar.",
-    "El banner se adapta a PC, tablet, celular y PWA: la imagen completa se muestra centrada sin recortar su contenido.",
-    "El aviso de nueva versión llega por notificación push y dentro de la app, y Soporte puede relanzarlo cuando lo necesite.",
-    "Reportes: el filtro Desde/Hasta ahora sí cambia los números de prospectos y contactos; la comparativa y los totales se recalculan con cada fecha.",
-    "Reportes: top 5 de asesores en cada módulo (clientes, citas, negocios, cierres, cobros y gastos) con el mismo criterio, y la ventana «Ver todo el detalle» para gerencia.",
-    "Reportes: el Excel incluye hojas por MES y por SEMANA con gráficas, TOP 5 general y por módulo, y el DETALLE de todos los movimientos con día y hora de Hermosillo.",
-    "Se mantienen los reportes con Excel, tablas y gráficas, la encuesta única, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
+    "Actualización 2.46 ya disponible: en Negocios ahora hay un botón Detalle con todas las opciones del negocio (bitácora, checklist, documentos, etapa, historial, avalúo y edición).",
+    "Las opciones se abren encima del detalle: al cerrarlas regresas al negocio que estabas viendo, sin volver a la lista ni perder la posición en el celular.",
+    "Imprimir bitácora (en Negocios y Avalúo) ahora genera el PDF dentro de la misma app; ya no abre otra ventana ni te saca de la PWA en el celular.",
+    "El detalle de inventario y de propiedades conserva su contexto al agendar citas, crear negocios, guardar observaciones, ver historial, precio de mercado o compartir por WhatsApp.",
+    "Las listas conservan la posición de desplazamiento al guardar o recargar; la paginación sí vuelve al inicio.",
+    "Se mantienen el banner configurable, los reportes con Excel, tablas y gráficas, la encuesta FV DIGITAL HMO, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
   ],
   "spotlight": {
     "type": "reports-tabs",
     "icon": "&#127881;",
-    "badge": "NUEVO EN 2.45",
-    "title": "LA ACTUALIZACIÓN LA BUENA YA LLEGÓ",
-    "lead": "Ya está disponible. Configura el banner desde Soporte → Banner y decide si quieres una imagen fija o varias en rotación.",
-    "cta": "VER INICIO",
-    "href": "home.html",
+    "badge": "NUEVO EN 2.46",
+    "title": "DETALLE DE NEGOCIO Y BITÁCORA SIN SALIR DE LA APP",
+    "lead": "Abre el detalle de un negocio, usa cualquiera de sus opciones y al cerrarla regresas al mismo negocio. Imprimir bitácora ya no te saca de la PWA.",
+    "cta": "VER NEGOCIOS",
+    "href": "businesses.html",
     "steps": [
-      { "text": "Clic aquí para entrar al inicio del CRM", "href": "home.html" },
-      { "text": "Si aún no respondiste la encuesta FV DIGITAL HMO, respóndela y verás el banner al terminar", "href": "encuesta.html" },
-      { "text": "En Soporte → Banner puedes activar, desactivar, cambiar la imagen o cargar varias en rotación", "href": "actualizaciones.html" }
+      { "text": "Entra a Negocios y pulsa Detalle en el negocio que quieras revisar", "href": "businesses.html" },
+      { "text": "Abre bitácora, checklist, documentos o etapa; al cerrar vuelves al detalle", "href": "businesses.html" },
+      { "text": "Usa Imprimir bitácora para guardar el PDF sin abandonar la aplicación", "href": "businesses.html" }
     ]
   }
 }

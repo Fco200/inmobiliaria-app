@@ -145,9 +145,11 @@ window.Pages.inventory = {
         const closeBtnEl = overlay.querySelector('[data-close]');
         if (closeBtnEl) closeBtnEl.addEventListener('click', () => UI.closeModal());
         const apptBtn = overlay.querySelector('[data-appointment]');
-        if (apptBtn) apptBtn.addEventListener('click', () => { UI.closeModal(); openAppointmentModal(item); });
+        // Las opciones se abren ENCIMA del detalle para que al cerrarlas el
+        // usuario regrese a la propiedad que estaba viendo, no a la lista.
+        if (apptBtn) apptBtn.addEventListener('click', () => openAppointmentModal(item));
         const bizBtn = overlay.querySelector('[data-business]');
-        if (bizBtn) bizBtn.addEventListener('click', () => { UI.closeModal(); openBusinessModal(item); });
+        if (bizBtn) bizBtn.addEventListener('click', () => openBusinessModal(item));
         const appraisalBtn = overlay.querySelector('[data-appraisal]');
         if (appraisalBtn) appraisalBtn.addEventListener('click', () => {
           sessionStorage.setItem('avaluoPropiedad', JSON.stringify({
@@ -159,7 +161,7 @@ window.Pages.inventory = {
           window.location.href = 'avaluo.html';
         });
         const obsBtn = overlay.querySelector('[data-obs]');
-        if (obsBtn) obsBtn.addEventListener('click', () => { UI.closeModal(); openObservationsModal(item); });
+        if (obsBtn) obsBtn.addEventListener('click', () => openObservationsModal(item));
         const waBtn = overlay.querySelector('[data-whatsapp]');
         if (waBtn) waBtn.addEventListener('click', () => {
           WhatsAppGenerator.open({
@@ -499,12 +501,15 @@ window.Pages.inventory = {
         footer: `
           <button class="btn btn-secondary" type="button" data-cancel>Cancelar</button>
           <button class="btn btn-primary" type="button" data-ok>Agendar</button>`,
+        stack: true,
       });
       const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
       if (!overlay) return;
       if (UI.wireSearchSelects) UI.wireSearchSelects(overlay);
       const cancelBtn = overlay.querySelector('[data-cancel]');
-      if (cancelBtn) cancelBtn.addEventListener('click', () => UI.closeModal());
+      // Cierra SOLO esta ventana: si el usuario ya la cerró, no debe cerrar el
+      // detalle que quedó debajo cuando termine la petición.
+      if (cancelBtn) cancelBtn.addEventListener('click', () => modal.close());
       const okBtn = overlay.querySelector('[data-ok]');
       if (okBtn) okBtn.addEventListener('click', async () => {
         const client = overlay.querySelector('#fld-inv-appt-client').value;
@@ -526,7 +531,7 @@ window.Pages.inventory = {
             notes: notesEl.value || '',
           });
           UI.toast('Cita agendada', 'success');
-          UI.closeModal();
+          modal.close();
         } catch (error) {
           UI.toast(error.message, 'error');
         }
@@ -564,12 +569,13 @@ window.Pages.inventory = {
         footer: `
           <button class="btn btn-secondary" type="button" data-cancel>Cancelar</button>
           <button class="btn btn-primary" type="button" data-ok>Crear negocio</button>`,
+        stack: true,
       });
       const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
       if (!overlay) return;
       if (UI.wireSearchSelects) UI.wireSearchSelects(overlay);
       const cancelBtn = overlay.querySelector('[data-cancel]');
-      if (cancelBtn) cancelBtn.addEventListener('click', () => UI.closeModal());
+      if (cancelBtn) cancelBtn.addEventListener('click', () => modal.close());
       const okBtn = overlay.querySelector('[data-ok]');
       if (okBtn) okBtn.addEventListener('click', async () => {
         const buyerClient = overlay.querySelector('#fld-inv-biz-client').value;
@@ -590,7 +596,7 @@ window.Pages.inventory = {
             },
           });
           UI.toast('Negocio creado', 'success');
-          UI.closeModal();
+          modal.close();
         } catch (error) {
           UI.toast(error.message, 'error');
         }
@@ -611,17 +617,18 @@ window.Pages.inventory = {
         footer: `
           <button class="btn btn-secondary" type="button" data-cancel>Cancelar</button>
           <button class="btn btn-primary" type="button" data-ok>Guardar</button>`,
+        stack: true,
       });
       const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
       if (!overlay) return;
       const cancelBtn = overlay.querySelector('[data-cancel]');
-      if (cancelBtn) cancelBtn.addEventListener('click', () => UI.closeModal());
+      if (cancelBtn) cancelBtn.addEventListener('click', () => modal.close());
       const okBtn = overlay.querySelector('[data-ok]');
       if (okBtn) okBtn.addEventListener('click', async () => {
         try {
           await API.inventory.update(item._id, { observations: overlay.querySelector('[data-obs]').value });
           UI.toast('Observaciones guardadas', 'success');
-          UI.closeModal();
+          modal.close();
           load();
         } catch (error) {
           UI.toast(error.message, 'error');
@@ -647,17 +654,18 @@ window.Pages.inventory = {
         footer: `
           <button class="btn btn-secondary" type="button" data-cancel>Cancelar</button>
           <button class="btn btn-primary" type="button" data-ok>Guardar</button>`,
+        stack: true,
       });
       const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
       if (!overlay) return;
       const cancelBtn = overlay.querySelector('[data-cancel]');
-      if (cancelBtn) cancelBtn.addEventListener('click', () => UI.closeModal());
+      if (cancelBtn) cancelBtn.addEventListener('click', () => modal.close());
       const okBtn = overlay.querySelector('[data-ok]');
       if (okBtn) okBtn.addEventListener('click', async () => {
         try {
           await API.inventory.update(item._id, { assignedAgent: overlay.querySelector('[data-agent]').value || null });
           UI.toast('Asesor asignado', 'success');
-          UI.closeModal();
+          modal.close();
           load();
         } catch (error) {
           UI.toast(error.message, 'error');

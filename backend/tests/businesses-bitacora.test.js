@@ -34,12 +34,16 @@ test('la bitácora ya no muestra opciones de editar ni eliminar notas', () => {
   assert.match(businesses, /id="add-note-form"/, 'seguir permitiendo agregar notas');
 });
 
-test('imprimir bitácora incluye el checklist y lanza la impresión', () => {
+test('imprimir bitácora incluye el checklist y no saca de la app', () => {
   const businesses = read('frontend', 'pages', 'businesses', 'businesses.js');
 
   assert.match(businesses, /checklistApi\.list\(record\._id\)/);
   assert.match(businesses, /Checklist operativo/);
-  assert.match(businesses, /win\.print\(\)/);
+  // La impresión se hace en un iframe de la misma página para no abandonar la
+  // PWA en el celular (window.open abría otra pestaña/visor).
+  assert.match(businesses, /UI\.printHtmlDocument\(html\)/);
+  assert.doesNotMatch(businesses, /window\.open\(/, 'no debe abrir otra ventana para imprimir');
+  assert.doesNotMatch(businesses, /win\.print\(\)/, 'no debe imprimir desde una ventana externa');
   // El script inline era bloqueado por la CSP: la impresión se dispara desde
   // la ventana que abre la bitácora.
   assert.doesNotMatch(
@@ -47,4 +51,18 @@ test('imprimir bitácora incluye el checklist y lanza la impresión', () => {
     /window\.addEventListener\('load', function \(\) \{ setTimeout\(function \(\) \{ window\.print\(\);/,
     'la impresión no debe depender de un script inline'
   );
+});
+
+test('el detalle del negocio abre sus opciones sin perder el detalle', () => {
+  const businesses = read('frontend', 'pages', 'businesses', 'businesses.js');
+  const ui = read('frontend', 'js', 'components', 'ui.js');
+
+  // Existe un botón de detalle con opciones propias.
+  assert.match(businesses, /data-extra data-detail/);
+  assert.match(businesses, /function openBusinessDetail\(record, ctx\)/);
+  // Las opciones se abren encima (stack) para regresar al detalle al cerrar.
+  assert.match(businesses, /stack:\s*true/);
+  // La pila de modales existe en el componente compartido y conserva el de abajo.
+  assert.match(ui, /const modalStack = \[\]/);
+  assert.match(ui, /function closeAllModals\(\)/);
 });

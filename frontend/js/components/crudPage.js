@@ -4,6 +4,9 @@ function crudPage(container, config) {
   const state = { page: 1, q: '', status: '', records: [], meta: null, filters: { ...(config.initialFilters || {}) } };
   let filterTimer = null;
   let searchTimer = null;
+  // La primera carga de la página empieza arriba; en recargas posteriores se
+  // conserva la posición para no perder el registro que se está revisando.
+  let firstLoad = true;
   let layoutTimer = null;
 
   // Distribución de la tabla (anchos de columna y alto de fila) estilo Excel.
@@ -555,6 +558,7 @@ ${rowXml}
     return {
       reload: load,
       toast: UI.toast,
+      openForm,
     };
   }
 
@@ -593,6 +597,9 @@ ${rowXml}
       `,
       footer,
       size: config.modalSize || 720,
+      // Al editar desde un detalle, el formulario se abre encima para que al
+      // guardar/cancelar el usuario regrese al detalle, no a la lista.
+      stack: Boolean(opts.stack),
       onMount(bodyEl) {
         const form = bodyEl.querySelector('#crud-form');
         if (typeof UI !== 'undefined' && UI.wireSearchSelects) UI.wireSearchSelects(form || bodyEl);
@@ -699,19 +706,26 @@ ${rowXml}
   function openFromUrl(body) {
     const params = new URLSearchParams(window.location.search);
     const id = params.get('open');
-    if (!id) return;
+    if (!id) return false;
     params.delete('open');
     const qs = params.toString();
     window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
     const row = body.querySelector(`tr[data-record="${CSS.escape(id)}"]`);
-    if (!row) return;
+    if (!row) return false;
     row.scrollIntoView({ block: 'center' });
     const editBtn = row.querySelector('[data-edit]');
     if (editBtn) editBtn.click();
     else row.click();
+    return true;
   }
 
-  async function load() {
+  async function load(options = {}) {
+    // Conserva la posición de la lista al recargar (por ejemplo después de
+    // guardar o al abrir/cerrar un detalle): en el celular, volver arriba
+    // obligaba a buscar de nuevo el negocio. La paginación sí reinicia.
+    const preserveScroll = !firstLoad && options.preserveScroll !== false;
+    const scrollY = preserveScroll ? window.scrollY : 0;
+    firstLoad = false;
     // El encabezado y la barra de búsqueda/filtros se pintan UNA sola vez:
     // reconstruirlos en cada carga hacía perder el foco del buscador y
     // re-ejecutar los listeners de los filtros.
@@ -747,12 +761,17 @@ ${rowXml}
       loading.remove();
       body.appendChild(renderTable());
       applyLayout(body);
-      openFromUrl(body);
+      const openedFromUrl = openFromUrl(body);
+      if (preserveScroll && !openedFromUrl && scrollY > 0) {
+        requestAnimationFrame(() => window.scrollTo(0, scrollY));
+      } else if (!preserveScroll) {
+        window.scrollTo(0, 0);
+      }
 
       if (state.meta && state.meta.pages > 1) {
         body.appendChild(UI.pagination(state.meta, (page) => {
           state.page = page;
-          load();
+          load({ preserveScroll: false });
         }));
       }
     } catch (error) {

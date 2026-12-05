@@ -189,6 +189,8 @@ window.WhatsAppGenerator = (() => {
         <button class="btn btn-primary" type="button" data-wa-pdf>Crear PDF</button>
       `,
       size: 680,
+      // Se abre encima del detalle (propiedad/negocio) para regresar a él al cerrar.
+      stack: true,
     });
 
     const overlay = modal.bodyEl ? modal.bodyEl.closest('#modal-overlay') : null;
@@ -273,7 +275,7 @@ window.WhatsAppGenerator = (() => {
       if (result === 'shared') {
         UI.toast('PDF compartido.', 'success');
         cleanup();
-        UI.closeModal();
+        modal.close();
       } else if (result === 'cancelled') {
         UI.toast('No se compartió. Puedes intentarlo de nuevo o descargar el PDF.', 'info');
       } else if (result === 'downloaded') {
@@ -314,7 +316,7 @@ window.WhatsAppGenerator = (() => {
           if (result === 'shared') {
             UI.toast('PDF y mensaje enviados por WhatsApp.', 'success');
             cleanup();
-            UI.closeModal();
+            modal.close();
             return;
           }
           if (result === 'cancelled') {
@@ -349,7 +351,7 @@ window.WhatsAppGenerator = (() => {
       refresh();
     });
     if (phoneInput) phoneInput.addEventListener('input', refresh);
-    if (cancelBtn) cancelBtn.addEventListener('click', () => { cleanup(); UI.closeModal(); });
+    if (cancelBtn) cancelBtn.addEventListener('click', () => { cleanup(); modal.close(); });
     if (shareBtn) shareBtn.addEventListener('click', sharePdf);
     if (downloadBtn) downloadBtn.addEventListener('click', () => downloadPdf());
     if (sendBtn) sendBtn.addEventListener('click', sendWhatsApp);

@@ -43,14 +43,16 @@ window.Pages.properties = {
       </div>`;
 
     async function openPriceMarketModal(record) {
-      UI.openModal({
+      const modal = UI.openModal({
         title: `Precio y mercado — ${record.zone || record.city || 'Propiedad'}`,
         body: '<div class="loading">Cargando...</div>',
         size: 760,
+        stack: true,
       });
+      const body = modal.bodyEl;
       try {
         const market = await API.properties.market(record._id);
-        const body = document.querySelector('#modal-overlay [data-body]');
+        if (!body || !body.isConnected) return;
         const history = record.priceHistory || [];
         const current = Number(record.price) || 0;
         const mk = market || {};
@@ -88,8 +90,7 @@ window.Pages.properties = {
             </div>
           </div>`;
       } catch (error) {
-        const body = document.querySelector('#modal-overlay [data-body]');
-        if (body) body.innerHTML = UI.errorAlert(error.message);
+        if (body && body.isConnected) body.innerHTML = UI.errorAlert(error.message);
       }
     }
 
@@ -230,7 +231,7 @@ window.Pages.properties = {
       const marketBtn = overlay.querySelector('[data-market]');
       if (marketBtn) marketBtn.addEventListener('click', () => openPriceMarketModal(record));
       const editBtn = overlay.querySelector('[data-edit-detail]');
-      if (editBtn) editBtn.addEventListener('click', () => { UI.closeModal(); openPropertyForm(record); });
+      if (editBtn) editBtn.addEventListener('click', () => openPropertyForm(record, { stack: true }));
     }
 
     let users = [];
@@ -351,9 +352,9 @@ window.Pages.properties = {
       const dueno = record && record.responsibleUser;
       return String((dueno && (dueno._id || dueno)) || '') !== myId;
     };
-    const abrirEdicion = (record, openForm) => (soloAsignaAsesor(record)
-      ? openForm(record, { allowedNames: ['responsibleUser'], title: 'Asignar asesor responsable' })
-      : openForm(record));
+    const abrirEdicion = (record, openForm, options = {}) => (soloAsignaAsesor(record)
+      ? openForm(record, { ...options, allowedNames: ['responsibleUser'], title: 'Asignar asesor responsable' })
+      : openForm(record, options));
 
     crudPage(container, {
       title: 'Captar Propiedades',
@@ -635,7 +636,7 @@ window.Pages.properties = {
       },
       onEdit: (record, openForm) => {
         // Captura el formulario de crudPage para reabrirlo desde el detalle.
-        openPropertyForm = (rec) => abrirEdicion(rec, openForm);
+        openPropertyForm = (rec, options) => abrirEdicion(rec, openForm, options);
         return abrirEdicion(record, openForm);
       },
       onRemove: true,

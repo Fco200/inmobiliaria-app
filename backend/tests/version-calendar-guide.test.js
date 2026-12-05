@@ -8,23 +8,23 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-test('la versión 2.45 destaca la actualización «la buena» y su banner configurable', () => {
+test('la versión 2.46 destaca el detalle del negocio y la bitácora móvil', () => {
   const meta = JSON.parse(read('backend', 'version.json'));
-  assert.equal(meta.version, '2.45');
-  assert.equal(meta.date, '2026-12-01');
+  assert.equal(meta.version, '2.46');
+  assert.equal(meta.date, '2026-12-04');
   assert.ok(meta.spotlight, 'debe existir una novedad destacada');
   // Se conserva el tipo soportado por el modal para no romper la mini guía.
   assert.equal(meta.spotlight.type, 'reports-tabs');
-  assert.match(meta.spotlight.title, /LA ACTUALIZACIÓN LA BUENA YA LLEGÓ/);
-  assert.match(meta.spotlight.cta, /VER INICIO/);
-  assert.equal(meta.spotlight.href, 'home.html');
+  assert.match(meta.spotlight.title, /DETALLE DE NEGOCIO Y BITÁCORA/);
+  assert.match(meta.spotlight.cta, /VER NEGOCIOS/);
+  assert.equal(meta.spotlight.href, 'businesses.html');
   assert.equal(meta.spotlight.steps.length, 3);
-  assert.match(meta.spotlight.steps[0].text, /inicio del CRM/);
-  assert.match(meta.spotlight.steps[1].text, /encuesta FV DIGITAL HMO/);
-  assert.match(meta.spotlight.steps[2].text, /Soporte.*Banner/i);
+  assert.match(meta.spotlight.steps[0].text, /Negocios/);
+  assert.match(meta.spotlight.steps[1].text, /bitácora|checklist|documentos/i);
+  assert.match(meta.spotlight.steps[2].text, /Imprimir bitácora/i);
   assert.ok(meta.notes.some((n) => /ya disponible/i.test(n)));
-  assert.ok(meta.notes.some((n) => /banner de lanzamiento/i.test(n)));
-  assert.ok(meta.notes.some((n) => /una sola vez por usuario/i.test(n)));
+  assert.ok(meta.notes.some((n) => /Detalle/i.test(n)));
+  assert.ok(meta.notes.some((n) => /bitácora/i.test(n)));
   assert.ok(meta.notes.some((n) => /tablas y gráficas/i.test(n)));
   assert.ok(meta.notes.some((n) => /Calendario/i.test(n)));
 });

@@ -3,6 +3,8 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 
 // Multer guarda el archivo SOLO en memoria (file.buffer): nunca se escribe en
 // el disco del servidor (backend/uploads), que en Render es efímero y borraría
@@ -71,13 +73,34 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024, files: 12 },
 });
 
-// Subida de documentos adjuntos a un negocio. Se limita a archivos LIGEROS
-// (8 MB) para no saturar MongoDB/Atlas con expedientes pesados. Solo se acepta
-// un archivo por petición; el asesor puede subir varios de a uno.
+// Subida de documentos adjuntos a un negocio. Los archivos pueden pesar hasta
+// 1 GB, así que NO se guardan en memoria (un buffer de 1 GB tumbaba el proceso
+// de Node): multer escribe temporalmente en disco y storage.service lo sube a
+// GridFS/R2 por streaming. El asesor ve una advertencia en la interfaz cuando
+// el archivo supera 8 MB para que intente comprimirlo primero.
+const businessTmpDir = path.join(os.tmpdir(), 'inmobles-business-uploads');
+fs.mkdirSync(businessTmpDir, { recursive: true });
+
+function businessFileName(file) {
+  const ext = effectiveExt(file);
+  const original = path.basename(String(file.originalname || 'archivo'));
+  const base = original
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .slice(0, 80) || 'archivo';
+  const unique = `${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
+  return `${unique}-${base}${ext ? `.${ext}` : ''}`;
+}
+
+const businessStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, businessTmpDir),
+  filename: (req, file, cb) => cb(null, businessFileName(file)),
+});
+
 const uploadBusiness = multer({
-  storage,
+  storage: businessStorage,
   fileFilter,
-  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 1024 * 1024 * 1024, files: 1 },
 });
 
 // ── Validación de contenido real (magic bytes) ──────────────────────────────
@@ -183,7 +206,7 @@ function uploadErrorHandler(err, req, res, next) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(400).json({
         success: false,
-        message: 'El archivo supera el tamaño máximo permitido (8 MB en negocios).',
+        message: 'El archivo supera el tamaño máximo permitido (1 GB en negocios). Comprímelo o divídelo antes de subirlo.',
       });
     }
     return res.status(400).json({ success: false, message: `No se pudo subir el archivo: ${err.code}` });

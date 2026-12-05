@@ -211,6 +211,42 @@ window.ApiClient = (() => {
         return unwrap(data);
       })();
     },
+    // Subida multiparte con progreso real (XMLHttpRequest). Necesaria para
+    // archivos grandes: fetch no informa cuánto se ha enviado y el asesor se
+    // quedaba sin saber si una carga de cientos de MB seguía avanzando.
+    postMultipartProgress: (path, form, onProgress) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${BASE_URL}${path}`);
+      const token = getToken();
+      if (token && !isExpired()) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      // Sin límite de tiempo: una carga de 1 GB en datos móviles puede tardar.
+      xhr.timeout = 0;
+      xhr.upload.onprogress = (event) => {
+        if (onProgress && event.lengthComputable && event.total > 0) {
+          onProgress(event.loaded / event.total, event.loaded, event.total);
+        }
+      };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+        if (xhr.status === 401 && getToken()) {
+          handleUnauthorized();
+          reject(new Error('Tu sesión expiró. Inicia sesión nuevamente.'));
+          return;
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const fallback = xhr.status === 413
+            ? 'El servidor de hosting rechazó el archivo por su tamaño. Comprímelo o divídelo.'
+            : `Error ${xhr.status}`;
+          reject(new Error((data && data.message) || fallback));
+          return;
+        }
+        resolve(unwrap(data));
+      };
+      xhr.onerror = () => reject(new Error('Se interrumpió la conexión durante la subida. Revisa tu red e intenta de nuevo.'));
+      xhr.ontimeout = () => reject(new Error('La subida tardó demasiado. Intenta de nuevo.'));
+      xhr.send(form);
+    }),
     postBlob: (path, body) => {
       const config = {
         method: 'POST',

@@ -18,10 +18,10 @@ test('el módulo Avalúo usa la misma bitácora, checklist e impresión que Nego
   assert.match(avaluo, /data-print-bitacora/);
   assert.match(avaluo, /data-checklist/);
 
-  // La impresión incluye checklist e historial y se hace dentro de la app.
-  assert.match(avaluo, /Checklist \(\$\{hechos\} de \$\{checklist\.length\} completados\)/);
-  assert.match(avaluo, /Historial cronológico/);
-  assert.match(avaluo, /UI\.printHtmlDocument\(html\)/);
+  // La bitácora se genera como PDF real (jsPDF) para que en el celular sí se
+  // obtenga un archivo, sin abrir otra pestaña ni salir de la PWA.
+  assert.match(avaluo, /UI\.bitacoraPdf\(\{/);
+  assert.doesNotMatch(avaluo, /UI\.printHtmlDocument/, 'el avalúo debe generar un PDF real');
   assert.doesNotMatch(avaluo, /window\.open\(/, 'no debe abrir otra ventana para imprimir');
   assert.doesNotMatch(avaluo, /win\.print\(\)/, 'no debe imprimir desde una ventana externa');
 });

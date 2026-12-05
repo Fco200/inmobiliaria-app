@@ -1,28 +1,27 @@
 {
-  "version": "2.46",
+  "version": "2.47",
   "channel": "estable",
-  "title": "Actualización 2.46 — Detalle de negocio y bitácora sin salir de la app",
+  "title": "Actualización 2.47 — Bitácora en PDF y archivos hasta 1 GB",
   "date": "2026-12-04",
   "notes": [
-    "Actualización 2.46 ya disponible: en Negocios ahora hay un botón Detalle con todas las opciones del negocio (bitácora, checklist, documentos, etapa, historial, avalúo y edición).",
-    "Las opciones se abren encima del detalle: al cerrarlas regresas al negocio que estabas viendo, sin volver a la lista ni perder la posición en el celular.",
-    "Imprimir bitácora (en Negocios y Avalúo) ahora genera el PDF dentro de la misma app; ya no abre otra ventana ni te saca de la PWA en el celular.",
-    "El detalle de inventario y de propiedades conserva su contexto al agendar citas, crear negocios, guardar observaciones, ver historial, precio de mercado o compartir por WhatsApp.",
-    "Las listas conservan la posición de desplazamiento al guardar o recargar; la paginación sí vuelve al inicio.",
-    "Se mantienen el banner configurable, los reportes con Excel, tablas y gráficas, la encuesta FV DIGITAL HMO, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
+    "Actualización 2.47 ya disponible: Imprimir bitácora ahora genera un PDF real que puedes guardar en Archivos o compartir por WhatsApp, sin salir de la app en el celular.",
+    "El PDF incluye los datos del negocio, el checklist y el historial cronológico completo; en Avalúo funciona igual.",
+    "En Negocios → Documentos ya se pueden subir archivos de hasta 1 GB. Si el archivo supera 8 MB, el sistema te pide intentar comprimirlo primero y te advierte que la carga puede tardar varios minutos.",
+    "Las cargas pesadas muestran el porcentaje y el tamaño enviado, y se hacen por streaming para no tumbar el servidor.",
+    "Se mantienen el detalle del negocio con opciones apiladas, el banner configurable, los reportes con Excel, tablas y gráficas, la encuesta FV DIGITAL HMO, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
   ],
   "spotlight": {
     "type": "reports-tabs",
-    "icon": "&#127881;",
-    "badge": "NUEVO EN 2.46",
-    "title": "DETALLE DE NEGOCIO Y BITÁCORA SIN SALIR DE LA APP",
-    "lead": "Abre el detalle de un negocio, usa cualquiera de sus opciones y al cerrarla regresas al mismo negocio. Imprimir bitácora ya no te saca de la PWA.",
+    "icon": "&#128196;",
+    "badge": "NUEVO EN 2.47",
+    "title": "BITÁCORA EN PDF Y ARCHIVOS DE HASTA 1 GB",
+    "lead": "Imprimir bitácora ya entrega un PDF que puedes guardar o compartir sin salir de la app. En Documentos de Negocios ahora se aceptan archivos pesados con aviso para comprimirlos primero.",
     "cta": "VER NEGOCIOS",
     "href": "businesses.html",
     "steps": [
-      { "text": "Entra a Negocios y pulsa Detalle en el negocio que quieras revisar", "href": "businesses.html" },
-      { "text": "Abre bitácora, checklist, documentos o etapa; al cerrar vuelves al detalle", "href": "businesses.html" },
-      { "text": "Usa Imprimir bitácora para guardar el PDF sin abandonar la aplicación", "href": "businesses.html" }
+      { "text": "Entra a Negocios, abre Detalle y pulsa Imprimir bitácora", "href": "businesses.html" },
+      { "text": "Guarda el PDF en Archivos o compártelo por WhatsApp", "href": "businesses.html" },
+      { "text": "En Documentos sube archivos hasta 1 GB; si pesan más de 8 MB, comprímelos primero", "href": "businesses.html" }
     ]
   }
 }

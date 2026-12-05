@@ -1096,7 +1096,6 @@ window.Pages.businesses = {
         const listaNotas = Array.isArray(notes) ? notes : [];
         const listaEtapas = Array.isArray(stages) ? stages : [];
         const listaChecklist = Array.isArray(checklist) ? checklist : [];
-        const esc = (value) => UI.escapeHtml(String(value == null ? '' : value));
         const fmt = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Hermosillo', dateStyle: 'medium', timeStyle: 'short' }) : '—');
         const who = (u) => (u && (u.name || u.username)) || '—';
 
@@ -1131,75 +1130,49 @@ window.Pages.businesses = {
         events.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
 
         const hechos = listaChecklist.filter((item) => item.done || item.completed).length;
-        const checklistRows = listaChecklist.map((item) => {
-          const hecho = item.done || item.completed;
-          const ubicacion = [item.section, item.group].filter(Boolean).join(' · ');
-          return `
-            <tr>
-              <td class="check">${hecho ? '&#9745;' : '&#9744;'}</td>
-              <td>${esc(item.text || item.title)}</td>
-              <td class="muted">${esc(ubicacion)}</td>
-            </tr>`;
-        }).join('');
 
         const propertyLine = record.property ? UI.propertyOptionLabel(record.property) : '—';
         const buyer = record.buyerClient ? record.buyerClient.name : (record.buyerExternalName || '—');
         const seller = record.sellerClient ? record.sellerClient.name : (record.sellerExternalName || '—');
         const advisor = who(record.mainAdvisor || record.asesor_captador_id);
 
-        const html = `<!doctype html>
-<html lang="es"><head><meta charset="utf-8">
-<title>Bitácora - ${esc(record.name)}</title>
-<style>
-  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 28px; font-size: 13px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .muted { color: #666; font-size: 12px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin: 16px 0; border: 1px solid #ddd; border-radius: 6px; padding: 12px 14px; }
-  .grid div b { color: #444; }
-  .badge { display: inline-block; border: 1px solid #333; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { border-bottom: 1px solid #ddd; padding: 7px 6px; vertical-align: top; text-align: left; }
-  th { background: #f4f1f8; font-size: 12px; }
-  td.date { white-space: nowrap; width: 150px; }
-  td.check { width: 34px; text-align: center; font-size: 16px; }
-  .kind { font-size: 11px; color: #555; }
-  .text { white-space: pre-wrap; margin-top: 3px; }
-  @media print { body { margin: 12mm; } tr { page-break-inside: avoid; } }
-</style></head>
-<body>
-  <h1>Bitácora del negocio</h1>
-  <div class="muted">Generada el ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' }))}</div>
-  <div class="grid">
-    <div><b>Negocio:</b> ${esc(record.name)}</div>
-    <div><b>Tipo:</b> <span class="badge">${esc(businessTypeLabel(record))}</span></div>
-    <div><b>Propiedad:</b> ${esc(propertyLine)}</div>
-    <div><b>Etapa actual:</b> ${esc(stageLabel(record.currentStage))}</div>
-    <div><b>Comprador:</b> ${esc(buyer)}</div>
-    <div><b>Vendedor:</b> ${esc(seller)}</div>
-    <div><b>Asesor captador:</b> ${esc(advisor)}</div>
-    <div><b>Valor de operación:</b> ${esc(Format.currency(record.valueOperation))}</div>
-  </div>
-  <h3 style="margin:18px 0 0;">Checklist operativo (${hechos} de ${listaChecklist.length} completados)</h3>
-  ${listaChecklist.length ? `
-  <table>
-    <thead><tr><th>Estado</th><th>Pendiente</th><th>Sección / grupo</th></tr></thead>
-    <tbody>${checklistRows}</tbody>
-  </table>` : '<p class="muted">Este negocio no tiene checklist.</p>'}
-  <h3 style="margin:18px 0 0;">Historial cronológico (${events.length})</h3>
-  ${events.length ? `
-  <table>
-    <thead><tr><th>Fecha</th><th>Registro</th><th>Responsable</th></tr></thead>
-    <tbody>
-      ${events.map((e) => `
-        <tr>
-          <td class="date">${esc(fmt(e.date))}</td>
-          <td><span class="kind">${esc(e.kind)}</span><br><b>${esc(e.title)}</b>${e.text ? `<div class="text">${esc(e.text)}</div>` : ''}</td>
-          <td>${esc(e.by)}</td>
-        </tr>`).join('')}
-    </tbody>
-  </table>` : '<p class="muted">No hay registros en la bitácora.</p>'}
-</body></html>`;
-        UI.printHtmlDocument(html);
+        // PDF real (jsPDF): en el celular/PWA el diálogo de impresión del
+        // iframe no siempre aparece; así el asesor recibe un archivo que puede
+        // guardar en Archivos o compartir por WhatsApp sin salir de la app.
+        const result = await UI.bitacoraPdf({
+          title: 'Bitácora del negocio',
+          subtitle: `Generada el ${new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' })}`,
+          meta: [
+            ['Negocio', record.name],
+            ['Tipo', businessTypeLabel(record)],
+            ['Propiedad', propertyLine],
+            ['Etapa actual', stageLabel(record.currentStage)],
+            ['Comprador', buyer],
+            ['Vendedor', seller],
+            ['Asesor captador', advisor],
+            ['Valor de operación', Format.currency(record.valueOperation)],
+          ],
+          checklistTitle: `Checklist operativo (${hechos} de ${listaChecklist.length} completados)`,
+          checklist: listaChecklist.map((item) => ({
+            done: Boolean(item.done || item.completed),
+            text: item.text || item.title || '',
+            section: [item.section, item.group].filter(Boolean).join(' · '),
+          })),
+          emptyChecklist: 'Este negocio no tiene checklist.',
+          eventsTitle: `Historial cronológico (${events.length})`,
+          events: events.map((e) => ({
+            date: fmt(e.date),
+            kind: e.kind,
+            title: e.title,
+            text: e.text || '',
+            by: e.by,
+          })),
+          emptyEvents: 'No hay registros en la bitácora.',
+          filenameBase: `bitacora-negocio-${record.name}`,
+        });
+        if (result === 'cancelled') UI.toast('PDF generado, pero no se guardó.', 'info');
+        else if (result === 'failed') UI.toast('No se pudo entregar el PDF. Intenta de nuevo.', 'error');
+        else UI.toast(result === 'shared' ? 'PDF listo para guardar o compartir.' : 'PDF descargado.', 'success');
       } catch (error) {
         UI.toast(error.message || 'No se pudo preparar la bitácora.', 'error');
       }
@@ -1386,6 +1359,17 @@ window.Pages.businesses = {
 
     // ============ MODAL DE DOCUMENTOS ============
     async function openDocumentsModal(record) {
+      const MAX_DOC_BYTES = 1024 * 1024 * 1024; // 1 GB
+      const WARN_DOC_BYTES = 8 * 1024 * 1024;   // recomendación de comprimir
+      const fileSizeLabel = (bytes) => {
+        const value = Number(bytes) || 0;
+        if (value < 1024) return `${value} B`;
+        const units = ['KB', 'MB', 'GB', 'TB'];
+        let size = value / 1024;
+        let unit = 0;
+        while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+        return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
+      };
       const modal = UI.openModal({
         title: `Documentos — ${record.name}`,
         body: `<div id="biz-docs-container"><div class="loading">Cargando documentos...</div></div>`,
@@ -1414,7 +1398,13 @@ window.Pages.businesses = {
                 <input type="text" class="form-control" name="name" placeholder="Nombre o título del documento" required />
                 <input type="file" class="form-control" name="file" required style="padding:4px;" />
               </div>
-              <button class="btn btn-primary btn-sm" type="submit">Subir documento (máx. 8 MB)</button>
+              <div id="upload-doc-progress" style="display:none;margin:8px 0;"></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" type="submit">Subir documento (hasta 1 GB)</button>
+                <small class="text-muted" style="font-size:11px;flex:1;min-width:210px;">
+                  Si el archivo pesa más de 8 MB, primero intenta comprimirlo: las cargas pesadas pueden tardar varios minutos y hacer más lento el sistema.
+                </small>
+              </div>
             </form>
             <div style="max-height:300px;overflow-y:auto;">
               ${docs.length ? docs.map((doc) => {
@@ -1442,14 +1432,48 @@ window.Pages.businesses = {
           if (uploadForm) {
             uploadForm.addEventListener('submit', async (ev) => {
               ev.preventDefault();
-              const formData = new FormData(ev.target);
+              const fileInput = uploadForm.querySelector('input[type="file"]');
+              const file = fileInput && fileInput.files && fileInput.files[0];
+              if (!file) {
+                UI.toast('Selecciona un archivo para subir.', 'warning');
+                return;
+              }
+              if (file.size > MAX_DOC_BYTES) {
+                UI.toast(`El archivo pesa ${fileSizeLabel(file.size)} y el máximo es 1 GB. Comprímelo o divídelo antes de subirlo.`, 'error');
+                return;
+              }
+              // Advertencia para archivos pesados: el sistema SÍ los acepta,
+              // pero la carga será más lenta y conviene comprimirlos primero.
+              if (file.size > WARN_DOC_BYTES) {
+                const ok = await UI.confirm(
+                  `El archivo "${file.name}" pesa ${fileSizeLabel(file.size)}, más de 8 MB. ` +
+                  'Para una carga más rápida y estable, primero busca comprimirlo o dividirlo. ' +
+                  'Si continúas, la subida puede tardar varios minutos y el sistema estará más lento mientras se carga. ' +
+                  '¿Deseas subirlo de todas formas?',
+                  { danger: false }
+                );
+                if (!ok) return;
+              }
+              const submitBtn = uploadForm.querySelector('[type="submit"]');
+              const progressEl = uploadForm.querySelector('#upload-doc-progress');
+              const originalText = submitBtn ? submitBtn.textContent : '';
+              if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Subiendo...'; }
+              if (progressEl) {
+                progressEl.style.display = 'block';
+                progressEl.innerHTML = UI.progressBar(0);
+              }
               try {
-                UI.toast('Subiendo documento...', 'info');
-                await documentsApi.create(record._id, formData);
+                const formData = new FormData(uploadForm);
+                await documentsApi.createWithProgress(record._id, formData, (ratio, loaded, total) => {
+                  if (!progressEl) return;
+                  progressEl.innerHTML = UI.progressBar(ratio * 100) +
+                    `<small class="text-muted" style="display:block;margin-top:4px;">${fileSizeLabel(loaded)} de ${fileSizeLabel(total)} · No cierres esta ventana</small>`;
+                });
                 UI.toast('Documento subido con éxito', 'success');
                 loadDocsContent();
               } catch (err) {
-                UI.toast(err.message, 'error');
+                UI.toast(err.message || 'No se pudo subir el documento.', 'error');
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalText; }
               }
             });
           }

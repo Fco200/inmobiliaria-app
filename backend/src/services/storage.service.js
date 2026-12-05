@@ -521,9 +521,24 @@ async function persistFile(file) {
       return;
     }
 
-    // Compatibilidad: si algún día vuelve a llegar una ruta temporal en disco.
+    // Compatibilidad: archivos que llegan como ruta temporal en disco (por
+    // ejemplo los documentos de negocio, que pueden pesar hasta 1 GB y se
+    // escriben con multer.diskStorage para no agotar la memoria).
     if (file.path) {
-      if (mode === 'local') return;
+      if (mode === 'local') {
+        const diskPath = path.join(uploadsDir, key);
+        fs.mkdirSync(path.dirname(diskPath), { recursive: true });
+        if (path.resolve(file.path) !== path.resolve(diskPath)) {
+          try {
+            fs.renameSync(file.path, diskPath);
+          } catch (error) {
+            // /tmp y /uploads pueden estar en discos distintos (contenedores).
+            fs.copyFileSync(file.path, diskPath);
+            try { fs.unlinkSync(file.path); } catch (e) { /* ignorar */ }
+          }
+        }
+        return;
+      }
       await putFile(key, file.path, contentType);
       try { fs.unlinkSync(file.path); } catch (e) { /* ignorar */ }
     }

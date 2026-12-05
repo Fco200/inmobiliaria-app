@@ -943,6 +943,301 @@ function showImages(images, title = 'Galería de imágenes', options = {}) {
     }
   }
 
+  // ── Bitácora en PDF (sin salir de la app) ─────────────────────────────────
+  // En la PWA del celular el diálogo de impresión de un iframe no siempre
+  // aparece (iOS lo ignora en muchos casos). La bitácora se arma como un PDF
+  // real con jsPDF y se comparte o descarga, así el asesor sí obtiene su
+  // archivo sin abandonar la aplicación.
+  function ensureJsPdf() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (window.__uiJsPdfPromise) return window.__uiJsPdfPromise;
+    window.__uiJsPdfPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/lib/jspdf.umd.min.js';
+      script.onload = () => resolve((window.jspdf && window.jspdf.jsPDF) || null);
+      script.onerror = () => reject(new Error('No se pudo cargar la librería para generar el PDF.'));
+      document.head.appendChild(script);
+    });
+    return window.__uiJsPdfPromise;
+  }
+
+  // Limpia el texto para la fuente estándar de PDF (WinAnsi): conserva
+  // acentos y signos de español, pero convierte los símbolos que no existen
+  // en la fuente (checkboxes/emojis) para que no salgan como caracteres raros.
+  function pdfText(value) {
+    return String(value == null ? '' : value)
+      .replace(/\u00a0/g, ' ')
+      .replace(/[\u2610]/g, '[ ]')
+      .replace(/[\u2611\u2612\u2713\u2714]/g, '[X]')
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/[^\x09\x0A\x0D\x20-\xFF]/g, '');
+  }
+
+  function pdfSlug(value) {
+    return String(value || 'documento')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'documento';
+  }
+
+  // Entrega un archivo al usuario: primero intenta la hoja de compartir del
+  // celular (permite Guardar en Archivos, WhatsApp, correo...) y, si no está
+  // disponible, lo descarga. Devuelve 'shared' | 'downloaded' | 'cancelled' | 'failed'.
+  async function shareOrDownloadBlob(blob, filename, title) {
+    if (!blob) return 'failed';
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: title || filename });
+        return 'shared';
+      }
+    } catch (error) {
+      if (error && error.name === 'AbortError') return 'cancelled';
+      // Otro fallo: se intenta la descarga de respaldo.
+    }
+    try {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 4000);
+      return 'downloaded';
+    } catch (e) {
+      return 'failed';
+    }
+  }
+
+  // Genera el PDF de una bitácora (negocio o avalúo) con tablas de checklist e
+  // historial. `data`:
+  //   { title, subtitle, meta:[[etiqueta,valor]],
+  //     checklistTitle, checklist:[{done,text,section}], emptyChecklist,
+  //     eventsTitle, events:[{date,kind,title,text,by}], emptyEvents,
+  //     filenameBase }
+  async function bitacoraPdf(data = {}) {
+    const JsPDF = await ensureJsPdf();
+    if (!JsPDF) throw new Error('No se pudo cargar la librería para generar el PDF.');
+
+    const doc = new JsPDF({ unit: 'pt', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 40;
+    const contentW = pageW - margin * 2;
+    const bottom = pageH - margin;
+    const INK = [25, 25, 25];
+    const GRAY = [100, 100, 100];
+    let y = margin;
+
+    const wrap = (value, width, size, style = 'normal') => {
+      doc.setFont('helvetica', style);
+      doc.setFontSize(size);
+      return doc.splitTextToSize(pdfText(value), Math.max(20, width));
+    };
+    const newPageIfNeeded = (height) => {
+      if (y + height > bottom) {
+        doc.addPage();
+        y = margin;
+        return true;
+      }
+      return false;
+    };
+
+    // Encabezado
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.text(pdfText(data.title || 'Bitácora'), margin, y + 18);
+    y += 28;
+    if (data.subtitle) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+      doc.text(pdfText(data.subtitle), margin, y);
+      y += 16;
+    }
+
+    // Datos generales (etiqueta + valor)
+    const meta = Array.isArray(data.meta) ? data.meta : [];
+    if (meta.length) {
+      const labelW = 112;
+      y += 4;
+      meta.forEach(([label, value]) => {
+        const lines = wrap(value, contentW - labelW - 8, 9.5);
+        const rowH = Math.max(14, lines.length * 11.5);
+        if (newPageIfNeeded(rowH + 3)) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+          doc.text(pdfText(data.title || 'Bitácora') + ' (continuación)', margin, y + 9);
+          y += 20;
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+        doc.text(pdfText(label) + ':', margin, y + 9);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+        lines.forEach((line, index) => doc.text(line, margin + labelW, y + 9 + index * 11.5));
+        y += rowH + 3;
+      });
+    }
+
+    const section = (title) => {
+      newPageIfNeeded(36);
+      y += 10;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(INK[0], INK[1], INK[2]);
+      doc.text(pdfText(title), margin, y);
+      y += 7;
+      doc.setDrawColor(205, 198, 215);
+      doc.setLineWidth(1);
+      doc.line(margin, y, margin + contentW, y);
+      y += 10;
+    };
+
+    const drawTableHeader = (columns) => {
+      const headerH = 20;
+      doc.setFillColor(244, 241, 248);
+      doc.rect(margin, y, contentW, headerH, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(70, 60, 80);
+      let x = margin;
+      columns.forEach((col) => {
+        doc.text(pdfText(col.label), x + 6, y + 13);
+        x += col.width;
+      });
+      doc.setDrawColor(205, 198, 215);
+      doc.setLineWidth(0.7);
+      doc.line(margin, y + headerH, margin + contentW, y + headerH);
+      y += headerH;
+    };
+
+    // Checklist
+    const checklist = Array.isArray(data.checklist) ? data.checklist : [];
+    section(data.checklistTitle || 'Checklist');
+    if (checklist.length) {
+      const columns = [
+        { label: 'Estado', width: 46 },
+        { label: 'Pendiente', width: contentW - 46 - 150 },
+        { label: 'Sección / grupo', width: 150 },
+      ];
+      drawTableHeader(columns);
+      checklist.forEach((item) => {
+        const textLines = wrap(item.text || '', columns[1].width - 12, 9);
+        const groupLines = wrap(item.section || '', columns[2].width - 12, 8.5);
+        const rowH = Math.max(14, Math.max(textLines.length, groupLines.length) * 11) + 8;
+        if (newPageIfNeeded(rowH)) drawTableHeader(columns);
+        const rowY = y;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+        doc.text(item.done ? '[X]' : '[ ]', margin + 10, rowY + 14);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        textLines.forEach((line, index) => doc.text(line, margin + 46 + 6, rowY + 14 + index * 11));
+        doc.setFontSize(8.5);
+        doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+        groupLines.forEach((line, index) => doc.text(line, margin + 46 + columns[1].width + 6, rowY + 14 + index * 11));
+        y = rowY + rowH;
+        doc.setDrawColor(225, 225, 230);
+        doc.setLineWidth(0.5);
+        doc.line(margin, y, margin + contentW, y);
+      });
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+      doc.text(pdfText(data.emptyChecklist || 'Sin checklist.'), margin, y);
+      y += 16;
+    }
+
+    // Historial cronológico
+    const events = Array.isArray(data.events) ? data.events : [];
+    section(data.eventsTitle || 'Historial cronológico');
+    if (events.length) {
+      const columns = [
+        { label: 'Fecha', width: 112 },
+        { label: 'Registro', width: contentW - 112 - 92 },
+        { label: 'Responsable', width: 92 },
+      ];
+      drawTableHeader(columns);
+      events.forEach((event) => {
+        const dateLines = wrap(event.date || '', columns[0].width - 12, 8);
+        const byLines = wrap(event.by || '', columns[2].width - 12, 8.5);
+        const kindLines = event.kind ? wrap(event.kind, columns[1].width - 12, 8) : [];
+        const titleLines = event.title ? wrap(event.title, columns[1].width - 12, 9.5, 'bold') : [];
+        const textLines = event.text ? wrap(event.text, columns[1].width - 12, 8.5) : [];
+        const regH = kindLines.length * 9 + titleLines.length * 11.5 + textLines.length * 10 + (textLines.length ? 2 : 0);
+        const rowH = Math.max(16, dateLines.length * 10, byLines.length * 10, regH) + 8;
+        if (newPageIfNeeded(rowH)) drawTableHeader(columns);
+        const rowY = y;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+        dateLines.forEach((line, index) => doc.text(line, margin + 6, rowY + 13 + index * 10));
+        const xReg = margin + columns[0].width + 6;
+        let yy = rowY + 11;
+        if (kindLines.length) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+          kindLines.forEach((line) => { doc.text(line, xReg, yy); yy += 9; });
+        }
+        if (titleLines.length) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.5);
+          doc.setTextColor(INK[0], INK[1], INK[2]);
+          titleLines.forEach((line) => { doc.text(line, xReg, yy); yy += 11.5; });
+        }
+        if (textLines.length) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.5);
+          doc.setTextColor(55, 55, 55);
+          yy += 1;
+          textLines.forEach((line) => { doc.text(line, xReg, yy); yy += 10; });
+        }
+        const xBy = margin + columns[0].width + columns[1].width + 6;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(INK[0], INK[1], INK[2]);
+        byLines.forEach((line, index) => doc.text(line, xBy, rowY + 13 + index * 10));
+        y = rowY + rowH;
+        doc.setDrawColor(225, 225, 230);
+        doc.setLineWidth(0.5);
+        doc.line(margin, y, margin + contentW, y);
+      });
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(GRAY[0], GRAY[1], GRAY[2]);
+      doc.text(pdfText(data.emptyEvents || 'Sin registros.'), margin, y);
+      y += 16;
+    }
+
+    // Pie de página con numeración
+    const totalPages = doc.getNumberOfPages();
+    for (let page = 1; page <= totalPages; page += 1) {
+      doc.setPage(page);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(145, 145, 145);
+      doc.text(`INMOBLES · Página ${page} de ${totalPages}`, pageW - margin, pageH - 18, { align: 'right' });
+    }
+
+    const filename = `${pdfSlug(data.filenameBase || data.title || 'bitacora')}.pdf`;
+    return shareOrDownloadBlob(doc.output('blob'), filename, data.title || 'Bitácora');
+  }
+
   // Delegación global (debe registrarse ANTES del return para ejecutarse):
   // muestra/oculta el campo "especificar" de CUALQUIER select —tenga o no
   // data-ui-otros— sin depender de atributos onchange inline. Escucha change
@@ -1270,6 +1565,8 @@ function showImages(images, title = 'Galería de imágenes', options = {}) {
     closeLightbox,
     showActivityHistory,
     printHtmlDocument,
+    bitacoraPdf,
+    shareOrDownloadBlob,
   };
 })();
 

@@ -266,6 +266,7 @@ window.API = {
         return ApiClient.postMultipart(`/businesses/${id}/documents`, form);
       },
       remove: (id, docId) => ApiClient.remove(`/businesses/${id}/documents/${docId}`),
+      createWithProgress: (id, form, onProgress) => ApiClient.postMultipartProgress(`/businesses/${id}/documents`, form, onProgress),
     },
     uploadDocument: (id, file, name) => {
       const form = new FormData();

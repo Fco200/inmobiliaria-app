@@ -39,9 +39,10 @@ test('imprimir bitácora incluye el checklist y no saca de la app', () => {
 
   assert.match(businesses, /checklistApi\.list\(record\._id\)/);
   assert.match(businesses, /Checklist operativo/);
-  // La impresión se hace en un iframe de la misma página para no abandonar la
-  // PWA en el celular (window.open abría otra pestaña/visor).
-  assert.match(businesses, /UI\.printHtmlDocument\(html\)/);
+  // La bitácora se genera como PDF real (jsPDF) para que en el celular sí se
+  // obtenga un archivo, sin abrir otra pestaña ni salir de la PWA.
+  assert.match(businesses, /UI\.bitacoraPdf\(\{/);
+  assert.doesNotMatch(businesses, /UI\.printHtmlDocument/, 'la bitácora debe generar un PDF, no depender del diálogo de impresión');
   assert.doesNotMatch(businesses, /window\.open\(/, 'no debe abrir otra ventana para imprimir');
   assert.doesNotMatch(businesses, /win\.print\(\)/, 'no debe imprimir desde una ventana externa');
   // El script inline era bloqueado por la CSP: la impresión se dispara desde

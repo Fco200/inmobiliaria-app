@@ -136,7 +136,7 @@ test('el login muestra juntos los logos de INMOBLES y FV DIGITAL', () => {
 
 test('la versión publicada anuncia la encuesta y los reportes sin perder Calendario', () => {
   const version = JSON.parse(read('backend', 'version.json'));
-  assert.equal(version.version, '2.46');
+  assert.equal(version.version, '2.47');
   assert.ok(version.notes.some((note) => /encuesta/i.test(note)));
   assert.ok(version.notes.some((note) => /FV DIGITAL HMO/i.test(note)));
   assert.ok(version.notes.some((note) => /Calendario/i.test(note)));
@@ -144,6 +144,6 @@ test('la versión publicada anuncia la encuesta y los reportes sin perder Calend
   assert.equal(version.spotlight.steps.length, 3);
 
   const sw = read('frontend', 'sw.js');
-  assert.match(sw, /crm-inmob-v81/);
-  assert.match(sw, /VERSION = '2\.46'/);
+  assert.match(sw, /crm-inmob-v82/);
+  assert.match(sw, /VERSION = '2\.47'/);
 });

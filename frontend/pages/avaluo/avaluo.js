@@ -88,69 +88,43 @@ window.Pages.avaluo = {
           .slice()
           .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
         const hechos = checklist.filter((c) => c.done).length;
-        const esc = (value) => UI.escapeHtml(String(value == null ? '' : value));
         const fmt = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Hermosillo', dateStyle: 'medium', timeStyle: 'short' }) : '—');
         const propertyLine = appraisalPropertyLabel(item);
 
-        const checklistRows = checklist.map((c) => `
-          <tr>
-            <td class="check">${c.done ? '&#9745;' : '&#9744;'}</td>
-            <td>${esc(c.text)}</td>
-          </tr>`).join('');
-
-        const bitacoraRows = entries.map((entry) => `
-          <tr>
-            <td class="date">${esc(fmt(entry.createdAt))}</td>
-            <td><span class="kind">${esc(bitacoraEntryKind(entry))}</span><div class="text">${esc(entry.message)}</div></td>
-            <td>${esc(entry.userName || 'Sistema')}</td>
-          </tr>`).join('');
-
-        const html = `<!doctype html>
-<html lang="es"><head><meta charset="utf-8">
-<title>Bitácora - ${esc(propertyLine)}</title>
-<style>
-  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 28px; font-size: 13px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .muted { color: #666; font-size: 12px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin: 16px 0; border: 1px solid #ddd; border-radius: 6px; padding: 12px 14px; }
-  .grid div { overflow-wrap: anywhere; }
-  .grid div b { color: #444; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { border-bottom: 1px solid #ddd; padding: 7px 6px; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
-  th { background: #f4f1f8; font-size: 12px; }
-  td.date { white-space: nowrap; width: 150px; }
-  td.check { width: 34px; text-align: center; font-size: 16px; }
-  .kind { font-size: 11px; color: #555; }
-  .text { white-space: pre-wrap; margin-top: 3px; }
-  @media print { body { margin: 12mm; } tr { page-break-inside: avoid; } }
-</style></head>
-<body>
-  <h1>Bitácora del avalúo</h1>
-  <div class="muted">Generada el ${esc(new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' }))}</div>
-  <div class="grid">
-    <div><b>Propiedad:</b> ${esc(propertyLine)}</div>
-    <div><b>Fecha de avalúo:</b> ${esc(fmtDate(item.appraisalDate))}</div>
-    <div><b>Valuador:</b> ${esc(item.appraiser || '—')}</div>
-    <div><b>C.P. del valuador:</b> ${esc(item.appraiserCP || '—')}</div>
-    <div><b>m² de construcción:</b> ${esc(item.constructionM2 || 0)}</div>
-    <div><b>m² de terreno:</b> ${esc(item.landM2 || 0)}</div>
-    <div><b>Valor concluido:</b> ${esc(Format.currency(item.concludedValue))}</div>
-    <div style="grid-column:1/-1;"><b>Observaciones:</b> ${esc(item.notes || '—')}</div>
-  </div>
-  <h3 style="margin:18px 0 0;">Checklist (${hechos} de ${checklist.length} completados)</h3>
-  ${checklist.length ? `
-  <table>
-    <thead><tr><th>Estado</th><th>Pendiente</th></tr></thead>
-    <tbody>${checklistRows}</tbody>
-  </table>` : '<p class="muted">Este avalúo no tiene checklist.</p>'}
-  <h3 style="margin:18px 0 0;">Historial cronológico (${entries.length})</h3>
-  ${entries.length ? `
-  <table>
-    <thead><tr><th>Fecha</th><th>Registro</th><th>Responsable</th></tr></thead>
-    <tbody>${bitacoraRows}</tbody>
-  </table>` : '<p class="muted">No hay registros en la bitácora.</p>'}
-</body></html>`;
-        UI.printHtmlDocument(html);
+        const result = await UI.bitacoraPdf({
+          title: 'Bitácora del avalúo',
+          subtitle: `Generada el ${new Date().toLocaleString('es-MX', { timeZone: 'America/Hermosillo' })}`,
+          meta: [
+            ['Propiedad', propertyLine],
+            ['Fecha de avalúo', fmtDate(item.appraisalDate)],
+            ['Valuador', item.appraiser || '—'],
+            ['C.P. del valuador', item.appraiserCP || '—'],
+            ['m² de construcción', item.constructionM2 || 0],
+            ['m² de terreno', item.landM2 || 0],
+            ['Valor concluido', Format.currency(item.concludedValue)],
+            ['Observaciones', item.notes || '—'],
+          ],
+          checklistTitle: `Checklist (${hechos} de ${checklist.length} completados)`,
+          checklist: checklist.map((c) => ({
+            done: Boolean(c.done),
+            text: c.text || '',
+            section: '',
+          })),
+          emptyChecklist: 'Este avalúo no tiene checklist.',
+          eventsTitle: `Historial cronológico (${entries.length})`,
+          events: entries.map((entry) => ({
+            date: fmt(entry.createdAt),
+            kind: bitacoraEntryKind(entry),
+            title: '',
+            text: entry.message || '',
+            by: entry.userName || 'Sistema',
+          })),
+          emptyEvents: 'No hay registros en la bitácora.',
+          filenameBase: `bitacora-avaluo-${propertyLine}`,
+        });
+        if (result === 'cancelled') UI.toast('PDF generado, pero no se guardó.', 'info');
+        else if (result === 'failed') UI.toast('No se pudo entregar el PDF. Intenta de nuevo.', 'error');
+        else UI.toast(result === 'shared' ? 'PDF listo para guardar o compartir.' : 'PDF descargado.', 'success');
       } catch (error) {
         UI.toast(error.message || 'No se pudo preparar la bitácora.', 'error');
       }

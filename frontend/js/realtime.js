@@ -155,8 +155,11 @@ window.Realtime = (() => {
     // El aviso se marca como leído en el servidor en cuanto se muestra: así no
     // reaparece en cada navegación (cada módulo recarga la página) y el
     // contador de no leídos se limpia de verdad.
+    // Solo se marca como "visto" en este navegador para no repetir el popup.
+    // NO se marca como leído en el servidor al mostrarse: así el aviso sigue
+    // apareciendo en el apartado "Avisos del equipo" hasta que el usuario lo
+    // oculte manualmente desde ahí.
     markSeen(announcement._id);
-    markReadServer(announcement._id);
 
     const palette = {
       normal: { color: '#5B2D8E', soft: '#f3e8ff' },

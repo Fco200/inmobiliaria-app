@@ -1192,17 +1192,15 @@ window.AppShell = (() => {
     const content = document.getElementById('app-content');
     if (content) content.insertBefore(banner, content.firstChild);
 
-    // El banner se marca como leído en el SERVIDOR en cuanto se muestra. Antes
-    // solo se guardaba en localStorage, así que volvía a aparecer en CADA
-    // navegación (cada módulo es una recarga completa de la página) y el
-    // contador de no leídos no se limpiaba nunca.
+    // Se guarda en localStorage para no volver a mostrar el banner en CADA
+    // navegación (cada módulo recarga la página). NO se marca como leído en el
+    // servidor aquí: así el aviso sigue visible en el apartado "Avisos del
+    // equipo" hasta que el usuario lo oculte manualmente o cierre el banner.
     const next = alertBannerStore();
     if (!next.includes(chosen._id)) {
       next.push(chosen._id);
       saveAlertBannerStore(next);
     }
-    try { if (window.API && window.API.announcements) window.API.announcements.markRead(chosen._id).catch(() => {}); } catch (e) {}
-    refreshNotificationBadge();
   }
 
   // Modal con los avisos del equipo pendientes. Se usa al FINAL del flujo de

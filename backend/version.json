@@ -1,27 +1,34 @@
 {
-  "version": "2.47",
+  "version": "2.48",
   "channel": "estable",
-  "title": "Actualización 2.47 — Bitácora en PDF y archivos hasta 1 GB",
-  "date": "2026-12-04",
+  "title": "Actualización 2.48 — Avisos del equipo visibles para todos",
+  "date": "2026-12-18",
   "notes": [
-    "Actualización 2.47 ya disponible: Imprimir bitácora ahora genera un PDF real que puedes guardar en Archivos o compartir por WhatsApp, sin salir de la app en el celular.",
-    "El PDF incluye los datos del negocio, el checklist y el historial cronológico completo; en Avalúo funciona igual.",
-    "En Negocios → Documentos ya se pueden subir archivos de hasta 1 GB. Si el archivo supera 8 MB, el sistema te pide intentar comprimirlo primero y te advierte que la carga puede tardar varios minutos.",
-    "Las cargas pesadas muestran el porcentaje y el tamaño enviado, y se hacen por streaming para no tumbar el servidor.",
-    "Se mantienen el detalle del negocio con opciones apiladas, el banner configurable, los reportes con Excel, tablas y gráficas, la encuesta FV DIGITAL HMO, roles y permisos, tickets, Escrituración, Calendario, logos y el diseño responsivo."
+    "Corrección: los avisos del equipo ya no se marcan como leídos automáticamente al mostrarse; ahora permanecen en el apartado \"Avisos del equipo\" para asesores, gerencia, escrituración y demás roles hasta que el usuario los oculte manualmente.",
+    "Los administradores y gerencia siguen pudiendo gestionar y eliminar avisos para todo el equipo.",
+    "Se mantiene el comportamiento de no repetir el banner/popup en la misma navegación del navegador."
   ],
   "spotlight": {
     "type": "reports-tabs",
-    "icon": "&#128196;",
-    "badge": "NUEVO EN 2.47",
-    "title": "BITÁCORA EN PDF Y ARCHIVOS DE HASTA 1 GB",
-    "lead": "Imprimir bitácora ya entrega un PDF que puedes guardar o compartir sin salir de la app. En Documentos de Negocios ahora se aceptan archivos pesados con aviso para comprimirlos primero.",
-    "cta": "VER NEGOCIOS",
-    "href": "businesses.html",
+    "icon": "&#128276;",
+    "badge": "CORRECCIÓN 2.48",
+    "title": "AVISOS DEL EQUIPO VISIBLES PARA TODOS",
+    "lead": "Los avisos publicados por administración ya aparecen en el apartado Avisos del equipo para todos los roles (asesores, gerencia, escrituración, etc.) y permanecen ahí hasta que los ocultes.",
+    "cta": "VER AVISOS",
+    "href": "notifications.html",
     "steps": [
-      { "text": "Entra a Negocios, abre Detalle y pulsa Imprimir bitácora", "href": "businesses.html" },
-      { "text": "Guarda el PDF en Archivos o compártelo por WhatsApp", "href": "businesses.html" },
-      { "text": "En Documentos sube archivos hasta 1 GB; si pesan más de 8 MB, comprímelos primero", "href": "businesses.html" }
+      {
+        "text": "Abre Avisos y notificaciones desde el menú",
+        "href": "notifications.html"
+      },
+      {
+        "text": "Revisa la sección \"Avisos del equipo\"",
+        "href": "notifications.html"
+      },
+      {
+        "text": "Usa \"Ocultar\" cuando ya no quieras ver un aviso",
+        "href": "notifications.html"
+      }
     ]
   }
 }
